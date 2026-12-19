@@ -261,13 +261,18 @@ async function makeLongVideo(jobId, idea, n) {
     for (let i = 0; i < job.scenes.length; i++) {
       const sc = job.scenes[i];
       sc.state = 'working'; job.current = sc.n;
-      try {
-        bufs.push(await renderScene(sc.prompt));
-        sc.state = 'done';
-      } catch (e) {
-        sc.state = 'failed';
-        missing.push(sc.n);
+      let ok = false;
+      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+        try {
+          bufs.push(await renderScene(sc.prompt));
+          sc.state = 'done';
+          ok = true;
+        } catch (e) {
+          sc.lastError = String((e && e.message) || e).slice(0, 80);
+          if (attempt === 0) await new Promise(r => setTimeout(r, 4000));
+        }
       }
+      if (!ok) { sc.state = 'failed'; missing.push(sc.n); }
       job.done = bufs.length;
       job.ts = Date.now();
     }
@@ -368,7 +373,7 @@ const server = http.createServer(async (req, res) => {
       if (!job) { send(res, 404, { state: 'gone', error: 'الطلب مش موجود. جرّب تولّد من جديد.' }); return; }
       send(res, 200, job.state === 'done'
         ? { state: 'done', url: '/api/video/file?id=' + encodeURIComponent(id), scenes: job.scenes || [], missing: job.missing || [] }
-        : { state: job.state, error: job.error, scenes: job.scenes || [], total: job.total || 1, done: job.done || 0, current: job.current || 0 });
+        : { state: job.state, error: job.error, scenes: job.scenes || [], total: job.total || 1, done: job.done || 0, current: job.current || 0, missing: job.missing || [] });
       return;
     }
 
