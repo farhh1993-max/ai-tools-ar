@@ -164,7 +164,7 @@ async function makeVideo(jobId, prompt) {
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 6000));
       const txt = await hfCall('/' + eid);
-      if (/event: error/.test(txt)) throw new Error('المزوّد رفض توليد الفيديو. جرّب وصف تاني.');
+      if (/event: error/.test(txt)) throw new Error('خلص رصيد الفيديو المجاني النهاردة. بيترجع تاني بعد يوم.');
       const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
       if (m) { fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, ''); break; }
     }
@@ -213,7 +213,7 @@ async function renderScene(prompt) {
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 5000));
     const txt = await hfCall('/' + eid);
-    if (/event: error/.test(txt)) throw new Error('refused');
+    if (/event: error/.test(txt)) throw new Error('quota');
     const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
     if (m) {
       const fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, '');
