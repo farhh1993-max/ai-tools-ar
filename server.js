@@ -8,6 +8,9 @@ const PORT = process.env.PORT || 10000;
 const ROOT = __dirname;
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GROQ_KEY = process.env.GROQ_API_KEY || '';
+const HF_TOKEN = process.env.HF_TOKEN || '';
+const HF_SPACE = process.env.HF_SPACE || 'upsampler-wan-2-2-14b-text-to-video';
+const HF_FN = process.env.HF_FN || 'generate_video';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 /* ---------- limits ---------- */
@@ -115,6 +118,63 @@ async function gemini(task, messages) {
   } finally { clearTimeout(timer); }
 }
 
+/* ---------- video jobs ---------- */
+const jobs = new Map();   // id -> {state, buf, error, ts}
+const MAX_JOBS = 12;
+
+function newJob() {
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  jobs.set(id, { state: 'working', ts: Date.now() });
+  if (jobs.size > MAX_JOBS) {
+    const oldest = [...jobs.entries()].sort((a, b) => a[1].ts - b[1].ts)[0];
+    if (oldest) jobs.delete(oldest[0]);
+  }
+  return id;
+}
+
+async function hfCall(path, body) {
+  const r = await fetch(`https://${HF_SPACE}.hf.space/gradio_api/call/${HF_FN}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: Object.assign({ Authorization: 'Bearer ' + HF_TOKEN }, body ? { 'Content-Type': 'application/json' } : {}),
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return r.text();
+}
+
+async function makeVideo(jobId, prompt) {
+  const job = jobs.get(jobId);
+  try {
+    if (!HF_TOKEN) throw new Error('مفتاح Hugging Face مش مضبوط.');
+    let p = prompt;
+    // الوصف بالعربي: نترجمه للإنجليزي الأول عشان الموديل يفهمه أحسن
+    if (/[\u0600-\u06FF]/.test(prompt) && GEMINI_KEY) {
+      const tr = await gemini('translate', [{ role: 'user', text: 'Translate to English for a video model: ' + prompt }]);
+      if (tr && tr.text) p = tr.text.replace(/^["']|["']$/g, '').trim();
+    }
+    const data = [p, '16:9 (832x480)', 4, '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊', 3.5, 1, 1, 42, true];
+    const sub = await hfCall('', { data });
+    const eid = JSON.parse(sub).event_id;
+    if (!eid) throw new Error('المزوّد رفض الطلب.');
+    const deadline = Date.now() + 300000;
+    let fileUrl = null;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 6000));
+      const txt = await hfCall('/' + eid);
+      if (/event: error/.test(txt)) throw new Error('المزوّد رفض توليد الفيديو. جرّب وصف تاني.');
+      const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
+      if (m) { fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, ''); break; }
+    }
+    if (!fileUrl) throw new Error('التوليد خد وقت أطول من المتوقع. جرّب تاني.');
+    const res = await fetch(fileUrl, { headers: { Authorization: 'Bearer ' + HF_TOKEN } });
+    if (!res.ok) throw new Error('مش قادر أجيب الفيديو (' + res.status + ').');
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 20 * 1024 * 1024) throw new Error('الفيديو كبير أوي.');
+    job.buf = buf; job.state = 'done'; job.ts = Date.now();
+  } catch (e) {
+    job.state = 'error'; job.error = (e && e.message) || 'حصلت مشكلة.'; job.ts = Date.now();
+  }
+}
+
 /* ---------- static ---------- */
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
@@ -137,7 +197,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
@@ -166,6 +226,42 @@ const server = http.createServer(async (req, res) => {
       const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
         '?width=768&height=768&nologo=true&seed=' + seed + '&model=flux';
       send(res, 200, { url });
+      return;
+    }
+
+    if (p === '/api/video' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
+      const prompt = String(body.prompt || '').slice(0, 400).trim();
+      if (!prompt) { send(res, 400, { error: 'اكتب وصف الفيديو' }); return; }
+      const id = newJob();
+      makeVideo(id, prompt);
+      send(res, 200, { id, note: 'بيتولّد، ممكن ياخد دقيقة' });
+      return;
+    }
+
+    if (p === '/api/video/status' && req.method === 'GET') {
+      const id = u.searchParams.get('id') || '';
+      const job = jobs.get(id);
+      if (!job) { send(res, 404, { state: 'gone', error: 'الطلب مش موجود. جرّب تولّد من جديد.' }); return; }
+      send(res, 200, job.state === 'done'
+        ? { state: 'done', url: '/api/video/file?id=' + encodeURIComponent(id) }
+        : { state: job.state, error: job.error });
+      return;
+    }
+
+    if (p === '/api/video/file' && req.method === 'GET') {
+      const id = u.searchParams.get('id') || '';
+      const job = jobs.get(id);
+      if (!job || job.state !== 'done' || !job.buf) { send(res, 404, { error: 'not found' }); return; }
+      res.writeHead(200, {
+        'Content-Type': 'video/mp4',
+        'Content-Length': job.buf.length,
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=3600',
+        'Content-Disposition': 'inline; filename="adawat-video.mp4"'
+      });
+      res.end(job.buf);
       return;
     }
 

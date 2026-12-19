@@ -219,3 +219,5 @@ button{font-family:inherit;cursor:pointer}
 }
 .install span{flex:1}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.ai-video{display:block;width:100%;max-width:100%;border-radius:12px;margin-top:6px;background:#000}

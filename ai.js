@@ -8,7 +8,8 @@
     { id: 'image', icon: '🎨', name: 'توليد صور', desc: 'اوصف الصورة بالعربي', ph: 'مثال: قطة بتشرب قهوة في شارع مصري', image: true },
     { id: 'translate', task: 'translate', icon: '🌐', name: 'ترجمة', desc: 'عربي ↔ إنجليزي', ph: 'حط النص هنا…', translate: true },
     { id: 'summarize', task: 'summarize', icon: '📄', name: 'تلخيص', desc: 'نص طويل → أهم النقاط', ph: 'الصق النص الطويل هنا…' },
-    { id: 'code', task: 'code', icon: '💻', name: 'كتابة كود', desc: 'اطلب كود بأي لغة', ph: 'مثال: دالة بايثون ترتب قائمة أسماء عربية', code: true }
+    { id: 'code', task: 'code', icon: '💻', name: 'كتابة كود', desc: 'اطلب كود بأي لغة', ph: 'مثال: دالة بايثون ترتب قائمة أسماء عربية', code: true },
+    { id: 'video', icon: '🎬', name: 'توليد فيديو', desc: 'وصف بالعربي → مقطع ٣ ثواني', ph: 'مثال: عصفور بيطير فوق النيل وقت الغروب', video: true }
   ];
 
   function el(tag, cls, txt) {
@@ -144,6 +145,43 @@
     input.style.height = 'auto';
     var userMsg = bubble('user', text);
     userMsg.setAttribute('data-text', text);
+
+    if (t.video) {
+      state.busy = true;
+      sendBtn.disabled = true;
+      var vh = bubble('bot', 'بيتولّد… ممكن ياخد دقيقة');
+      fetch(API + '/api/video', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) { vh.textContent = j.error; throw new Error('stop'); }
+        var tries = 0;
+        return new Promise(function (resolve, reject) {
+          var timer = setInterval(function () {
+            tries++;
+            fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+              if (st.state === 'done') { clearInterval(timer); resolve(st.url); }
+              else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل التوليد')); }
+              else if (tries > 75) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع. جرّب تاني.')); }
+              else { vh.textContent = 'بيتولّد… استنى شوية (' + Math.round(tries * 4) + 'ث)'; }
+            }).catch(function () {});
+          }, 4000);
+        });
+      }).then(function (url) {
+        vh.textContent = '';
+        var v = document.createElement('video');
+        v.className = 'ai-video';
+        v.controls = true; v.playsInline = true; v.preload = 'metadata';
+        v.src = API + url;
+        vh.appendChild(v);
+        var dl = el('a', 'ai-dl', 'تحميل الفيديو');
+        dl.href = API + url; dl.setAttribute('download', 'adawat-video.mp4'); dl.target = '_blank';
+        vh.appendChild(dl);
+      }).catch(function (e) {
+        if (e && e.message !== 'stop') vh.textContent = e.message || 'حصلت مشكلة.';
+      }).then(function () { state.busy = false; sendBtn.disabled = false; });
+      return;
+    }
 
     if (t.image) {
       state.busy = true;
