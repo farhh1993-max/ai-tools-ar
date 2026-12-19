@@ -445,3 +445,16 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
+
+/* جوه التطبيق: زرار التحميل ينزّل الملف لمجلد التنزيلات بدل ما يفتح متصفح */
+(function () {
+  if (!window.AdawatApp || !window.AdawatApp.save) return;
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[download]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (href.indexOf('http') !== 0) return;
+    e.preventDefault();
+    try { window.AdawatApp.save(href); } catch (err) {}
+  }, true);
+})();
