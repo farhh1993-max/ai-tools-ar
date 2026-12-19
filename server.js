@@ -1,6 +1,8 @@
 'use strict';
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
+const { spawnSync } = require('child_process');
 const path = require('path');
 const { URL } = require('url');
 
@@ -11,6 +13,8 @@ const GROQ_KEY = process.env.GROQ_API_KEY || '';
 const HF_TOKEN = process.env.HF_TOKEN || '';
 const HF_SPACE = process.env.HF_SPACE || 'upsampler-wan-2-2-14b-text-to-video';
 const HF_FN = process.env.HF_FN || 'generate_video';
+let FFMPEG = 'ffmpeg';
+try { FFMPEG = require('ffmpeg-static') || 'ffmpeg'; } catch (e) { /* system ffmpeg */ }
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 /* ---------- limits ---------- */
@@ -175,6 +179,108 @@ async function makeVideo(jobId, prompt) {
   }
 }
 
+
+/* ---------- مشاهد الفيديو الطويل ---------- */
+async function planScenes(idea, n) {
+  const fallback = () => Array.from({ length: n }, (_, i) => idea + ', shot ' + (i + 1) + ', cinematic');
+  if (!GEMINI_KEY) return fallback();
+  try {
+    const body = {
+      systemInstruction: { parts: [{ text: 'You write prompts for a text-to-video model. Return ONLY a JSON array of ' + n + ' short English scene prompts that together tell the user idea as one continuous short film. Each prompt under 20 words, cinematic, no numbering, no text overlays.' }] },
+      contents: [{ role: 'user', parts: [{ text: idea }] }],
+      generationConfig: { temperature: 0.7, responseMimeType: 'application/json', maxOutputTokens: 900 }
+    };
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, body: JSON.stringify(body)
+    });
+    const j = await r.json();
+    const txt = j.candidates && j.candidates[0] && j.candidates[0].content.parts.map(p => p.text || '').join('');
+    const arr = JSON.parse(txt);
+    if (Array.isArray(arr) && arr.length) return arr.slice(0, n).map(String);
+  } catch (e) {}
+  return fallback();
+}
+
+async function renderScene(prompt) {
+  const data = [prompt, '16:9 (832x480)', 4, '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊', 3.5, 1, 1, 42, true];
+  const sub = await hfCall('', { data });
+  const eid = JSON.parse(sub).event_id;
+  if (!eid) throw new Error('refused');
+  const deadline = Date.now() + 300000;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 5000));
+    const txt = await hfCall('/' + eid);
+    if (/event: error/.test(txt)) throw new Error('refused');
+    const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
+    if (m) {
+      const fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, '');
+      const res = await fetch(fileUrl, { headers: { Authorization: 'Bearer ' + HF_TOKEN } });
+      if (!res.ok) throw new Error('download ' + res.status);
+      return Buffer.from(await res.arrayBuffer());
+    }
+  }
+  throw new Error('timeout');
+}
+
+function stitch(buffers) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adawat-'));
+  const files = [];
+  buffers.forEach((b, i) => {
+    const f = path.join(dir, 'p' + String(i).padStart(3, '0') + '.mp4');
+    fs.writeFileSync(f, b);
+    files.push(f);
+  });
+  const list = path.join(dir, 'list.txt');
+  fs.writeFileSync(list, files.map(f => "file '" + f + "'").join('\n'));
+  const out = path.join(dir, 'out.mp4');
+  let r = spawnSync(FFMPEG, ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', out], { timeout: 120000 });
+  if (r.status !== 0 || !fs.existsSync(out)) {
+    r = spawnSync(FFMPEG, ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-an', out], { timeout: 240000 });
+  }
+  if (!fs.existsSync(out)) throw new Error('مش قادر ألزق المشاهد.');
+  const buf = fs.readFileSync(out);
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  return buf;
+}
+
+async function makeLongVideo(jobId, idea, n) {
+  const job = jobs.get(jobId);
+  try {
+    if (!HF_TOKEN) throw new Error('مفتاح Hugging Face مش مضبوط.');
+    let english = idea;
+    if (/[\u0600-\u06FF]/.test(idea) && GEMINI_KEY) {
+      const tr = await gemini('translate', [{ role: 'user', text: 'Translate to English, keep it short: ' + idea }]);
+      if (tr && tr.text) english = tr.text.trim();
+    }
+    const prompts = await planScenes(english, n);
+    job.scenes = prompts.map((p, i) => ({ n: i + 1, prompt: p, state: 'waiting' }));
+    job.total = job.scenes.length;
+    job.state = 'working';
+    const bufs = [];
+    const missing = [];
+    for (let i = 0; i < job.scenes.length; i++) {
+      const sc = job.scenes[i];
+      sc.state = 'working'; job.current = sc.n;
+      try {
+        bufs.push(await renderScene(sc.prompt));
+        sc.state = 'done';
+      } catch (e) {
+        sc.state = 'failed';
+        missing.push(sc.n);
+      }
+      job.done = bufs.length;
+      job.ts = Date.now();
+    }
+    if (!bufs.length) throw new Error('مفيش مشهد اتولّد. جرّب تاني بعد شوية.');
+    job.buf = stitch(bufs);
+    job.missing = missing;
+    job.state = 'done';
+    job.ts = Date.now();
+  } catch (e) {
+    job.state = 'error'; job.error = (e && e.message) || 'حصلت مشكلة.'; job.ts = Date.now();
+  }
+}
+
 /* ---------- static ---------- */
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
@@ -240,13 +346,29 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (p === '/api/longvideo' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
+      const idea = String(body.idea || body.prompt || '').slice(0, 500).trim();
+      let n = parseInt(body.scenes, 10) || 6;
+      if (!idea) { send(res, 400, { error: 'اكتب فكرة الفيديو' }); return; }
+      if (n > 10) { send(res, 400, { error: 'الحد الأقصى ١٠ مشاهد. قلّل العدد وجرّب.' }); return; }
+      if (n < 2) n = 2;
+      const id = newJob();
+      const job = jobs.get(id);
+      job.kind = 'long'; job.state = 'planning'; job.total = n; job.done = 0; job.scenes = [];
+      makeLongVideo(id, idea, n);
+      send(res, 200, { id, scenes: n });
+      return;
+    }
+
     if (p === '/api/video/status' && req.method === 'GET') {
       const id = u.searchParams.get('id') || '';
       const job = jobs.get(id);
       if (!job) { send(res, 404, { state: 'gone', error: 'الطلب مش موجود. جرّب تولّد من جديد.' }); return; }
       send(res, 200, job.state === 'done'
-        ? { state: 'done', url: '/api/video/file?id=' + encodeURIComponent(id) }
-        : { state: job.state, error: job.error });
+        ? { state: 'done', url: '/api/video/file?id=' + encodeURIComponent(id), scenes: job.scenes || [], missing: job.missing || [] }
+        : { state: job.state, error: job.error, scenes: job.scenes || [], total: job.total || 1, done: job.done || 0, current: job.current || 0 });
       return;
     }
 

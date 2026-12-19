@@ -24,7 +24,7 @@
     });
   }
 
-  var overlay = null, log = null, input = null, sendBtn = null, state = { tool: null, dir: 'ar2en', busy: false };
+  var overlay = null, log = null, input = null, sendBtn = null, state = { tool: null, dir: 'ar2en', busy: false, mode: 'short' };
 
   function build() {
     var host = document.querySelector('main');
@@ -52,6 +52,7 @@
     if (!t) return;
     state.tool = t;
     state.dir = 'ar2en';
+    state.mode = 'short';
 
     overlay = el('div', 'ai-overlay');
     var head = el('div', 'ai-head');
@@ -70,6 +71,17 @@
       b.addEventListener('click', function () { state.dir = 'en2ar'; b.classList.add('on'); a.classList.remove('on'); });
       seg.appendChild(a); seg.appendChild(b);
       log.appendChild(seg);
+    }
+
+    if (t.video) {
+      var seg2 = el('div', 'ai-seg');
+      var s1 = el('button', 'ai-seg-btn on', 'قصير (~٤ ثواني)');
+      var s2 = el('button', 'ai-seg-btn', 'طويل (٦ مشاهد)');
+      s1.addEventListener('click', function () { state.mode = 'short'; s1.classList.add('on'); s2.classList.remove('on'); });
+      s2.addEventListener('click', function () { state.mode = 'long'; s2.classList.add('on'); s1.classList.remove('on'); });
+      seg2.appendChild(s1); seg2.appendChild(s2);
+      log.appendChild(seg2);
+      log.appendChild(el('div', 'ai-warn', 'الفيديو الطويل بياخد من رصيد الجرافيك المجاني بتاع اليوم، وممكن الفيديو القصير يبطّل يشتغل بعدها.'));
     }
 
     var foot = el('div', 'ai-foot');
@@ -145,6 +157,55 @@
     input.style.height = 'auto';
     var userMsg = bubble('user', text);
     userMsg.setAttribute('data-text', text);
+
+    if (t.video && state.mode === 'long') {
+      state.busy = true;
+      sendBtn.disabled = true;
+      var lh = bubble('bot', 'بجهّز المشاهد…');
+      var box = el('div', 'ai-scenes');
+      lh.appendChild(box);
+      fetch(API + '/api/longvideo', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idea: text, scenes: 6 })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) { lh.textContent = j.error; throw new Error('stop'); }
+        var tries = 0;
+        return new Promise(function (resolve, reject) {
+          var timer = setInterval(function () {
+            tries++;
+            fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+              var lines = '';
+              (st.scenes || []).forEach(function (sc) {
+                var mark = sc.state === 'done' ? '✓' : (sc.state === 'failed' ? '✕' : (sc.state === 'working' ? '⏳' : '·'));
+                lines += '<div class="ai-scene ' + sc.state + '"><b>' + mark + ' المشهد ' + sc.n + '</b><span>' + (sc.prompt || '') + '</span></div>';
+              });
+              box.innerHTML = lines;
+              if (st.state === 'done') { clearInterval(timer); resolve(st); }
+              else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل التوليد')); }
+              else if (tries > 200) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع. جرّب تاني.')); }
+              else {
+                var head = st.state === 'planning' ? 'بجهّز المشاهد…' : ('المشهد ' + (st.current || 0) + ' من ' + (st.total || 6) + ' - بيتولّد');
+                if (lh.firstChild) lh.firstChild.nodeValue = head + ' (' + Math.round(tries * 5) + 'ث)';
+              }
+            }).catch(function () {});
+          }, 5000);
+        });
+      }).then(function (st) {
+        if (lh.firstChild) lh.firstChild.nodeValue = st.missing && st.missing.length
+          ? 'خلص، بس مشاهد ناقصة: ' + st.missing.join(', ')
+          : 'خلص الفيديو ✓';
+        var v = document.createElement('video');
+        v.className = 'ai-video'; v.controls = true; v.playsInline = true; v.preload = 'metadata';
+        v.src = API + st.url;
+        lh.appendChild(v);
+        var dl = el('a', 'ai-dl', 'تحميل الفيديو');
+        dl.href = API + st.url; dl.setAttribute('download', 'adawat-long.mp4'); dl.target = '_blank';
+        lh.appendChild(dl);
+      }).catch(function (e) {
+        if (e && e.message !== 'stop') box.innerHTML = '<div class="ai-scene failed">' + (e.message || 'حصلت مشكلة') + '</div>';
+      }).then(function () { state.busy = false; sendBtn.disabled = false; });
+      return;
+    }
 
     if (t.video) {
       state.busy = true;
