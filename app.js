@@ -104,21 +104,38 @@
     return added.concat(base);
   }
 
+  function scoreTool(t, tokens) {
+    if (!tokens.length) return 0;
+    var name = norm(t.name), cat = norm(catName(t.category)), tags = norm(t.tags), desc = norm(t.desc);
+    var s = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      var k = tokens[i];
+      if (name.indexOf(k) === 0) s += 8;
+      else if (name.indexOf(k) !== -1) s += 5;
+      else if (tags.indexOf(k) !== -1) s += 3;
+      else if (cat.indexOf(k) !== -1) s += 2;
+      else if (desc.indexOf(k) !== -1) s += 1;
+      else return -1;
+    }
+    return s;
+  }
+
   function visibleTools() {
     var hidden = state.custom.hidden;
     var q = norm(state.q);
     var tokens = q ? q.split(' ') : [];
-    return allTools().filter(function (t) {
-      if (!state.manage && hidden.indexOf(t.id) !== -1) return false;
-      if (state.cat !== 'all' && t.category !== state.cat) return false;
-      if (state.freeOnly && t.pricing !== 'free') return false;
-      if (state.favOnly && !isFav(t.id)) return false;
-      if (tokens.length) {
-        var hay = norm([t.name, t.desc, t.tags, catName(t.category), PRICE_LABEL[t.pricing]].join(' '));
-        for (var i = 0; i < tokens.length; i++) if (hay.indexOf(tokens[i]) === -1) return false;
-      }
-      return true;
+    var out = [];
+    allTools().forEach(function (t) {
+      if (!state.manage && hidden.indexOf(t.id) !== -1) return;
+      if (state.cat !== 'all' && t.category !== state.cat) return;
+      if (state.freeOnly && t.pricing !== 'free') return;
+      if (state.favOnly && !isFav(t.id)) return;
+      var sc = scoreTool(t, tokens);
+      if (sc < 0) return;
+      out.push({ t: t, s: sc });
     });
+    if (tokens.length) out.sort(function (a, b) { return b.s - a.s; });
+    return out.map(function (x) { return x.t; });
   }
 
   /* ---------- render ---------- */
@@ -159,7 +176,9 @@
     var list = visibleTools();
     el.list.innerHTML = list.map(cardHTML).join('');
     el.empty.hidden = list.length > 0;
-    el.count.textContent = String(allTools().length);
+    var total = allTools().length;
+    el.count.textContent = list.length === total ? String(total) + ' أداة في الدليل'
+      : String(list.length) + ' من ' + String(total) + ' أداة';
     el.freeBtn.setAttribute('aria-pressed', state.freeOnly ? 'true' : 'false');
     el.favBtn.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false');
     el.manageBtn.classList.toggle('on', state.manage);

@@ -68,6 +68,7 @@ button{font-family:inherit;cursor:pointer}
   font-size:15px;outline:none;transition:.15s;
 }
 .search input::placeholder{color:#6b7a8d}
+.search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .search input:focus{border-color:rgba(110,168,254,.55);box-shadow:0 0 0 3px rgba(110,168,254,.12)}
 .search-ico{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);color:#7c8b9e;font-size:18px}
 .clear{
