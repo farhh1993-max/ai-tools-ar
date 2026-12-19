@@ -77,6 +77,15 @@ function readBody(req, limit) {
   });
 }
 
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('too_large')); req.destroy(); return; } chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function ipOf(req) {
   const f = (req.headers['x-forwarded-for'] || '').split(',')[0].trim();
   return f || req.socket.remoteAddress || 'unknown';
@@ -293,6 +302,50 @@ async function makeLongVideo(jobId, idea, n) {
   }
 }
 
+/* ---------- قص وضغط الفيديو ---------- */
+function ff(args, timeout) {
+  return spawnSync(FFMPEG, args, { timeout: timeout || 180000 });
+}
+
+async function makeMedia(jobId, buf, opts) {
+  const job = jobs.get(jobId);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adawat-m-'));
+  const input = path.join(dir, 'in.mp4');
+  const output = path.join(dir, 'out.mp4');
+  try {
+    fs.writeFileSync(input, buf);
+    job.state = 'working';
+    let args;
+    if (opts.action === 'trim') {
+      const start = Math.max(0, Number(opts.start) || 0);
+      const end = Number(opts.end) || 0;
+      args = ['-y', '-ss', String(start)];
+      if (end > start) args = args.concat(['-to', String(end)]);
+      args = args.concat(['-i', input, '-c', 'copy', output]);
+      let r = ff(args);
+      if (r.status !== 0 || !fs.existsSync(output)) {
+        args = ['-y', '-ss', String(start)];
+        if (end > start) args = args.concat(['-to', String(end)]);
+        args = args.concat(['-i', input, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-c:a', 'aac', output]);
+        r = ff(args);
+      }
+    } else {
+      const h = Math.min(1080, Math.max(240, Number(opts.height) || 720));
+      args = ['-y', '-i', input, '-vf', "scale='min(" + h + ",iw)':-2", '-c:v', 'libx264', '-preset', 'veryfast',
+        '-crf', String(Math.min(34, Math.max(20, Number(opts.crf) || 28))), '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', output];
+    }
+    const r = ff(args);
+    if (r.status !== 0 || !fs.existsSync(output)) throw new Error('مش قادر أعالج الفيديو ده. جرّب ملف أصغر أو صيغة mp4.');
+    const out = fs.readFileSync(output);
+    job.buf = out; job.state = 'done'; job.ts = Date.now();
+    job.info = { size: out.length, original: buf.length };
+  } catch (e) {
+    job.state = 'error'; job.error = (e && e.message) || 'حصلت مشكلة.'; job.ts = Date.now();
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
 /* ---------- static ---------- */
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
@@ -347,6 +400,19 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (p === '/api/media' && req.method === 'POST') {
+      let buf;
+      try { buf = await readRaw(req, 60 * 1024 * 1024); } catch (e) { send(res, 413, { error: 'الملف كبير أوي (الحد ٦٠ ميجا).' }); return; }
+      if (!buf || buf.length < 1000) { send(res, 400, { error: 'مفيش ملف.' }); return; }
+      const action = u.searchParams.get('action') === 'trim' ? 'trim' : 'compress';
+      const opts = { action, start: u.searchParams.get('start'), end: u.searchParams.get('end'),
+        height: u.searchParams.get('height'), crf: u.searchParams.get('crf') };
+      const id = newJob();
+      makeMedia(id, buf, opts);
+      send(res, 200, { id, action });
+      return;
+    }
+
     if (p === '/api/video' && req.method === 'POST') {
       let body;
       try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
@@ -379,7 +445,7 @@ const server = http.createServer(async (req, res) => {
       const job = jobs.get(id);
       if (!job) { send(res, 404, { state: 'gone', error: 'الطلب مش موجود. جرّب تولّد من جديد.' }); return; }
       send(res, 200, job.state === 'done'
-        ? { state: 'done', url: '/api/video/file?id=' + encodeURIComponent(id), scenes: job.scenes || [], missing: job.missing || [] }
+        ? { state: 'done', url: '/api/video/file?id=' + encodeURIComponent(id), scenes: job.scenes || [], missing: job.missing || [], info: job.info || null }
         : { state: job.state, error: job.error, scenes: job.scenes || [], total: job.total || 1, done: job.done || 0, current: job.current || 0, missing: job.missing || [] });
       return;
     }

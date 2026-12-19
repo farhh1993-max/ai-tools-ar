@@ -264,3 +264,10 @@ button{font-family:inherit;cursor:pointer}
 .ai-scene.failed{border-inline-start-color:#fb7185;color:#ffc2ca}
 
 .paid-note{font-size:12.5px;color:#ffb3bf;background:rgba(251,113,133,.10);border:1px solid rgba(251,113,133,.28);border-radius:10px;padding:9px 11px;margin:10px 0 14px;line-height:1.6}
+
+.ai-edit{display:flex;flex-direction:column;gap:10px;width:100%}
+.ai-hint{font-size:12.5px;color:var(--muted);line-height:1.6}
+.ai-file{font-size:13px;color:var(--text);background:var(--surface);border:1px dashed var(--line2);border-radius:12px;padding:14px}
+.ai-row{display:flex;gap:8px}
+.ai-num{flex:1;min-width:0;background:#0e141c;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px}
+.ai-edit-out{display:flex;flex-direction:column;gap:8px;font-size:13px;color:#b3c0d0}

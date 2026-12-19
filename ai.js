@@ -9,7 +9,8 @@
     { id: 'translate', task: 'translate', icon: '🌐', name: 'ترجمة', desc: 'عربي ↔ إنجليزي', ph: 'حط النص هنا…', translate: true },
     { id: 'summarize', task: 'summarize', icon: '📄', name: 'تلخيص', desc: 'نص طويل → أهم النقاط', ph: 'الصق النص الطويل هنا…' },
     { id: 'code', task: 'code', icon: '💻', name: 'كتابة كود', desc: 'اطلب كود بأي لغة', ph: 'مثال: دالة بايثون ترتب قائمة أسماء عربية', code: true },
-    { id: 'video', icon: '🎬', name: 'توليد فيديو', desc: 'وصف بالعربي → مقطع ٣ ثواني', ph: 'مثال: عصفور بيطير فوق النيل وقت الغروب', video: true }
+    { id: 'video', icon: '🎬', name: 'توليد فيديو', desc: 'وصف بالعربي → مقطع ٣ ثواني', ph: 'مثال: عصفور بيطير فوق النيل وقت الغروب', video: true },
+    { id: 'edit', icon: '✂️', name: 'قص وضغط فيديو', desc: 'من موبايلك، من غير ما يطلع منه', edit: true }
   ];
 
   function el(tag, cls, txt) {
@@ -84,6 +85,13 @@
       log.appendChild(el('div', 'ai-warn', 'الفيديو الطويل بياخد من رصيد الجرافيك المجاني بتاع اليوم، وممكن الفيديو القصير يبطّل يشتغل بعدها.'));
     }
 
+    if (t.edit) {
+      buildEdit(log);
+      document.body.appendChild(overlay);
+      document.body.style.overflow = 'hidden';
+      return;
+    }
+
     var foot = el('div', 'ai-foot');
     input = el('textarea', 'ai-input');
     input.rows = 1;
@@ -106,6 +114,100 @@
     document.body.appendChild(overlay);
     document.body.style.overflow = 'hidden';
     setTimeout(function () { input.focus(); }, 120);
+  }
+
+  function buildEdit(log) {
+    var wrap = el('div', 'ai-edit');
+    wrap.appendChild(el('p', 'ai-hint', 'اختار فيديو من موبايلك. الملف بيتعالج على السيرفر وبيرجع لك، ومش بيتخزن عندنا.'));
+    var pick = el('input', 'ai-file');
+    pick.type = 'file';
+    pick.accept = 'video/*';
+    wrap.appendChild(pick);
+    var info = el('div', 'ai-hint', '');
+    var preview = document.createElement('video');
+    preview.className = 'ai-video';
+    preview.controls = true;
+    preview.playsInline = true;
+    preview.style.display = 'none';
+    wrap.appendChild(info);
+    wrap.appendChild(preview);
+
+    var row = el('div', 'ai-row');
+    var from = el('input', 'ai-num'); from.type = 'number'; from.min = '0'; from.step = '1'; from.placeholder = 'من (ث)';
+    var to = el('input', 'ai-num'); to.type = 'number'; to.min = '0'; to.step = '1'; to.placeholder = 'إلى (ث)';
+    row.appendChild(from); row.appendChild(to);
+    wrap.appendChild(row);
+
+    var row2 = el('div', 'ai-row');
+    var q = el('select', 'ai-num');
+    [['720', 'جودة 720p'], ['480', 'جودة 480p (أصغر)'], ['1080', 'جودة 1080p']].forEach(function (o) {
+      var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; q.appendChild(op);
+    });
+    row2.appendChild(q);
+    wrap.appendChild(row2);
+
+    var btns = el('div', 'ai-row');
+    var bComp = el('button', 'ai-send', 'اضغط');
+    var bTrim = el('button', 'ai-send', 'اقصص');
+    bComp.type = 'button'; bTrim.type = 'button';
+    btns.appendChild(bComp); btns.appendChild(bTrim);
+    wrap.appendChild(btns);
+
+    var out = el('div', 'ai-edit-out');
+    wrap.appendChild(out);
+    log.appendChild(wrap);
+
+    var file = null;
+    pick.addEventListener('change', function () {
+      file = pick.files && pick.files[0];
+      if (!file) return;
+      info.textContent = 'الملف: ' + file.name + ' — ' + (file.size / 1048576).toFixed(1) + ' ميجا';
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = 'block';
+      preview.onloadedmetadata = function () {
+        info.textContent += ' — المدة: ' + Math.round(preview.duration) + 'ث';
+        to.placeholder = 'إلى (ث) — أقصى ' + Math.round(preview.duration);
+      };
+    });
+
+    function run(action) {
+      if (!file) { out.textContent = 'اختار فيديو الأول.'; return; }
+      bComp.disabled = true; bTrim.disabled = true;
+      out.textContent = 'بيتعالج… ممكن ياخد شوية على حسب حجم الفيديو.';
+      var qs = 'action=' + action + '&start=' + (from.value || 0) + '&end=' + (to.value || 0) + '&height=' + q.value;
+      fetch(API + '/api/media?' + qs, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { out.textContent = j.error; throw new Error('stop'); }
+          var tries = 0;
+          return new Promise(function (resolve, reject) {
+            var timer = setInterval(function () {
+              tries++;
+              fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+                if (st.state === 'done') { clearInterval(timer); resolve(st); }
+                else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل')); }
+                else if (tries > 60) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع.')); }
+                else { out.textContent = 'بيتعالج… (' + Math.round(tries * 3) + 'ث)'; }
+              }).catch(function () {});
+            }, 3000);
+          });
+        }).then(function (st) {
+          var url = API + st.url;
+          out.innerHTML = '';
+          var v = document.createElement('video');
+          v.className = 'ai-video'; v.controls = true; v.playsInline = true; v.src = url;
+          out.appendChild(v);
+          var sz = st.info ? (' — ' + (st.info.size / 1048576).toFixed(1) + ' ميجا بدل ' + (st.info.original / 1048576).toFixed(1)) : '';
+          out.appendChild(el('div', 'ai-hint', 'خلص' + sz));
+          var dl = el('a', 'ai-dl', 'تحميل');
+          dl.href = url; dl.setAttribute('download', 'adawat-edited.mp4'); dl.target = '_blank';
+          out.appendChild(dl);
+        }).catch(function (e) {
+          if (e && e.message !== 'stop') out.textContent = e.message || 'حصلت مشكلة.';
+        }).then(function () { bComp.disabled = false; bTrim.disabled = false; });
+    }
+    bComp.addEventListener('click', function () { run('compress'); });
+    bTrim.addEventListener('click', function () { run('trim'); });
   }
 
   function close() {
