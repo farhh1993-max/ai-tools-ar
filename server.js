@@ -99,6 +99,59 @@ const SYS = {
   code: 'أنت مبرمج خبير. اكتب الكود المطلوب كامل وجاهز للتشغيل، واشرح باختصار بالعربي بعد الكود. حط الكود بين ```.'
 };
 
+/* ---------- المزوّد الأساسي: Groq (مجاني، من غير كارت) ---------- */
+const GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'qwen/qwen3-32b'];
+
+async function groqText(system, user, json) {
+  if (!GROQ_KEY) return '';
+  for (const model of GROQ_MODELS) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const body = {
+        model,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: String(user).slice(0, 6000) }],
+        temperature: 0.7,
+        max_tokens: 1200
+      };
+      if (json) body.response_format = { type: 'json_object' };
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + GROQ_KEY },
+        body: JSON.stringify(body),
+        signal: ctrl.signal
+      });
+      const j = await r.json().catch(() => ({}));
+      const text = r.ok && j.choices && j.choices[0] && j.choices[0].message
+        ? String(j.choices[0].message.content || '').trim() : '';
+      if (text) return text;
+    } catch (e) {
+      /* جرّب الموديل اللي بعده */
+    } finally { clearTimeout(timer); }
+  }
+  return '';
+}
+
+async function groq(task, messages) {
+  const sys = SYS[task] || SYS.chat;
+  const last = messages.length ? String(messages[messages.length - 1].text || '') : '';
+  const before = messages.slice(0, -1)
+    .map(m => (m.role === 'assistant' ? 'المساعد: ' : 'المستخدم: ') + m.text).join('\n');
+  const user = before ? before + '\nالمستخدم: ' + last : last;
+  const text = await groqText(sys, user, false);
+  if (text) return { text, model: 'groq' };
+  return { error: 'حصلت مشكلة عند المزوّد. جرّب تاني.' };
+}
+
+/* الموزّع: Groq الأول، ولو وقع نروح لـ Gemini، ولو الاتنين وقعوا نرجّع الخطأ */
+async function llm(task, messages) {
+  const g = await groq(task, messages);
+  if (!g.error) return g;
+  const m = await gemini(task, messages);
+  if (!m.error) return m;
+  return { error: m.error || g.error };
+}
+
 async function gemini(task, messages) {
   if (!GEMINI_KEY) return { error: 'مفيش مفتاح مضبوط على السيرفر.' };
   const sys = SYS[task] || SYS.chat;
@@ -160,8 +213,8 @@ async function makeVideo(jobId, prompt) {
     if (!HF_TOKEN) throw new Error('مفتاح Hugging Face مش مضبوط.');
     let p = prompt;
     // الوصف بالعربي: نترجمه للإنجليزي الأول عشان الموديل يفهمه أحسن
-    if (/[\u0600-\u06FF]/.test(prompt) && GEMINI_KEY) {
-      const tr = await gemini('translate', [{ role: 'user', text: 'Translate to English for a video model: ' + prompt }]);
+    if (/[\u0600-\u06FF]/.test(prompt) && (GROQ_KEY || GEMINI_KEY)) {
+      const tr = await llm('translate', [{ role: 'user', text: 'Translate to English for a video model: ' + prompt }]);
       if (tr && tr.text) p = tr.text.replace(/^["']|["']$/g, '').trim();
     }
     const data = [p, '16:9 (832x480)', 4, '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊', 3.5, 1, 1, 42, true];
@@ -192,6 +245,19 @@ async function makeVideo(jobId, prompt) {
 /* ---------- مشاهد الفيديو الطويل ---------- */
 async function planScenes(idea, n) {
   const fallback = () => Array.from({ length: n }, (_, i) => idea + ', shot ' + (i + 1) + ', cinematic');
+  const instruction = 'You write prompts for a text-to-video model. Return ONLY a JSON array of ' + n + ' short English scene prompts that together tell the user idea as one continuous short film. Each prompt under 20 words, cinematic, no numbering, no text overlays.';
+  const parse = (txt) => {
+    try {
+      const s = String(txt || '').replace(/```json|```/g, '').trim();
+      const arr = JSON.parse(s);
+      if (Array.isArray(arr) && arr.length) return arr.slice(0, n).map(String);
+    } catch (e) {}
+    return null;
+  };
+  if (GROQ_KEY) {
+    const got = parse(await groqText(instruction, idea, true));
+    if (got) return got;
+  }
   if (!GEMINI_KEY) return fallback();
   try {
     const body = {
@@ -260,8 +326,8 @@ async function makeLongVideo(jobId, idea, n) {
   try {
     if (!HF_TOKEN) throw new Error('مفتاح Hugging Face مش مضبوط.');
     let english = idea;
-    if (/[\u0600-\u06FF]/.test(idea) && GEMINI_KEY) {
-      const tr = await gemini('translate', [{ role: 'user', text: 'Translate to English, keep it short: ' + idea }]);
+    if (/[\u0600-\u06FF]/.test(idea) && (GROQ_KEY || GEMINI_KEY)) {
+      const tr = await llm('translate', [{ role: 'user', text: 'Translate to English, keep it short: ' + idea }]);
       if (tr && tr.text) english = tr.text.trim();
     }
     const fallback = Array.from({ length: n }, (_, i) => english + ', shot ' + (i + 1) + ', cinematic');
@@ -416,7 +482,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-3', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
@@ -431,7 +497,7 @@ const server = http.createServer(async (req, res) => {
         .filter(m => m && typeof m.text === 'string' && m.text.trim())
         .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: String(m.text).slice(0, 6000) }));
       if (!clean.length) { send(res, 400, { error: 'اكتب حاجة الأول' }); return; }
-      const out = await gemini(['chat', 'translate', 'summarize', 'code'].includes(task) ? task : 'chat', clean);
+      const out = await llm(['chat', 'translate', 'summarize', 'code'].includes(task) ? task : 'chat', clean);
       send(res, out.error ? 502 : 200, out);
       return;
     }
