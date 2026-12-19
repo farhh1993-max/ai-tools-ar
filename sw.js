@@ -1,5 +1,5 @@
 /* كاش بسيط: التطبيق يفتح حتى لو النت قطع */
-var CACHE = 'adawat-v4';
+var CACHE = 'adawat-v5';
 var ASSETS = ['./', './index.html', './styles.css', './app.js', './tools.json', './manifest.json', './icon-192.png'];
 
 self.addEventListener('install', function (e) {

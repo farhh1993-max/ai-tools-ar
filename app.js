@@ -112,8 +112,8 @@
       var k = tokens[i];
       if (name.indexOf(k) === 0) s += 8;
       else if (name.indexOf(k) !== -1) s += 5;
+      else if (cat.indexOf(k) !== -1) s += 4;
       else if (tags.indexOf(k) !== -1) s += 3;
-      else if (cat.indexOf(k) !== -1) s += 2;
       else if (desc.indexOf(k) !== -1) s += 1;
       else return -1;
     }
