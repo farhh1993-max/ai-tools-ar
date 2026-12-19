@@ -1,0 +1,180 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { URL } = require('url');
+
+const PORT = process.env.PORT || 10000;
+const ROOT = __dirname;
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+const GROQ_KEY = process.env.GROQ_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+
+/* ---------- limits ---------- */
+const PER_MIN = Number(process.env.RL_PER_MIN || 6);
+const PER_HOUR = Number(process.env.RL_PER_HOUR || 40);
+const GLOBAL_DAY = Number(process.env.RL_GLOBAL_DAY || 600);
+
+const hits = new Map();           // ip -> {min:[ts], hour:[ts]}
+let globalDay = { day: dayKey(), n: 0 };
+function dayKey() { return new Date().toISOString().slice(0, 10); }
+
+function allow(ip) {
+  const now = Date.now();
+  if (globalDay.day !== dayKey()) globalDay = { day: dayKey(), n: 0 };
+  if (globalDay.n >= GLOBAL_DAY) return { ok: false, msg: 'خلص الحد اليومي للتطبيق. جرّب بكرة.' };
+  let rec = hits.get(ip);
+  if (!rec) { rec = { min: [], hour: [] }; hits.set(ip, rec); }
+  rec.min = rec.min.filter(t => now - t < 60000);
+  rec.hour = rec.hour.filter(t => now - t < 3600000);
+  if (rec.min.length >= PER_MIN) return { ok: false, msg: 'بسرعة كده! استنى دقيقة وجرّب تاني.' };
+  if (rec.hour.length >= PER_HOUR) return { ok: false, msg: 'وصلت لحد الاستخدام في الساعة. جرّب بعد شوية.' };
+  rec.min.push(now); rec.hour.push(now); globalDay.n++;
+  return { ok: true };
+}
+
+/* ---------- helpers ---------- */
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8', '.png': 'image/png',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.apk': 'application/vnd.android.package-archive',
+  '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8'
+};
+
+function send(res, code, body, type) {
+  const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  res.writeHead(code, {
+    'Content-Type': type || 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+    'Cache-Control': 'no-store'
+  });
+  res.end(data);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > (limit || 200000)) { reject(new Error('too_large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
+      catch (e) { reject(new Error('bad_json')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function ipOf(req) {
+  const f = (req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return f || req.socket.remoteAddress || 'unknown';
+}
+
+/* ---------- prompts ---------- */
+const SYS = {
+  chat: 'أنت مساعد مصري ودود وبسيط. رد بالعربي الفصيح المبسط أو بالعامية المصرية حسب سؤال المستخدم، وردودك قصيرة ومفيدة.',
+  translate: 'أنت مترجم محترف. ترجم النص اللي هيجي لك ترجمة دقيقة وطبيعية، واكتب الترجمة بس من غير أي شرح أو تعليق.',
+  summarize: 'أنت تلخّص النصوص. لخّص النص في نقاط قصيرة بالعربي، أهم ٥ نقاط على الأكثر، من غير مقدمات.',
+  code: 'أنت مبرمج خبير. اكتب الكود المطلوب كامل وجاهز للتشغيل، واشرح باختصار بالعربي بعد الكود. حط الكود بين ```.'
+};
+
+async function gemini(task, messages) {
+  if (!GEMINI_KEY) return { error: 'مفيش مفتاح مضبوط على السيرفر.' };
+  const sys = SYS[task] || SYS.chat;
+  const contents = messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] }));
+  const body = {
+    systemInstruction: { parts: [{ text: sys }] },
+    contents,
+    generationConfig: { temperature: task === 'code' ? 0.3 : 0.8, maxOutputTokens: task === 'summarize' ? 900 : 1400 }
+  };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const m = (j && j.error && j.error.message) || ('HTTP ' + r.status);
+      return { error: /quota|rate/i.test(m) ? 'الحد المجاني خلص دلوقتي. جرّب بعد شوية.' : ('حصلت مشكلة عند المزوّد: ' + m.slice(0, 120)) };
+    }
+    const cand = j.candidates && j.candidates[0];
+    const text = cand && cand.content && cand.content.parts ? cand.content.parts.map(p => p.text || '').join('') : '';
+    if (!text) return { error: 'مفيش رد من الموديل. جرّب صياغة تانية.' };
+    return { text };
+  } catch (e) {
+    return { error: e.name === 'AbortError' ? 'الموديل اتأخر في الرد. جرّب تاني.' : 'مشكلة في الاتصال بالمزوّد.' };
+  } finally { clearTimeout(timer); }
+}
+
+/* ---------- static ---------- */
+function serveStatic(req, res, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel === '/' ) rel = '/index.html';
+  const file = path.join(ROOT, rel);
+  if (!file.startsWith(ROOT)) { send(res, 403, { error: 'forbidden' }); return; }
+  if (/^\/(server\.js|package(-lock)?\.json|\.git)/.test(rel)) { send(res, 404, { error: 'not found' }); return; }
+  fs.readFile(file, (err, data) => {
+    if (err) { send(res, 404, 'Not found', 'text/plain; charset=utf-8'); return; }
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' });
+    res.end(data);
+  });
+}
+
+/* ---------- router ---------- */
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const p = u.pathname;
+
+  if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
+
+  if (p === '/api/health') { send(res, 200, { ok: true, gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, model: GEMINI_MODEL }); return; }
+
+  if (p.startsWith('/api/')) {
+    const gate = allow(ipOf(req));
+    if (!gate.ok) { send(res, 429, { error: gate.msg }); return; }
+
+    if (p === '/api/ai' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
+      const task = String(body.task || 'chat');
+      const msgs = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
+      const clean = msgs
+        .filter(m => m && typeof m.text === 'string' && m.text.trim())
+        .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: String(m.text).slice(0, 6000) }));
+      if (!clean.length) { send(res, 400, { error: 'اكتب حاجة الأول' }); return; }
+      const out = await gemini(['chat', 'translate', 'summarize', 'code'].includes(task) ? task : 'chat', clean);
+      send(res, out.error ? 502 : 200, out);
+      return;
+    }
+
+    if (p === '/api/image' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
+      const prompt = String(body.prompt || '').slice(0, 500).trim();
+      if (!prompt) { send(res, 400, { error: 'اكتب وصف الصورة' }); return; }
+      const seed = Math.floor(Math.random() * 1000000);
+      const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
+        '?width=768&height=768&nologo=true&seed=' + seed + '&model=flux';
+      send(res, 200, { url });
+      return;
+    }
+
+    send(res, 404, { error: 'not found' });
+    return;
+  }
+
+  if (req.method === 'GET' || req.method === 'HEAD') { serveStatic(req, res, p); return; }
+  send(res, 405, { error: 'method not allowed' });
+});
+
+server.listen(PORT, () => console.log('adawat api on ' + PORT));
