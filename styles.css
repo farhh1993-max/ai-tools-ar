@@ -271,3 +271,5 @@ button{font-family:inherit;cursor:pointer}
 .ai-row{display:flex;gap:8px}
 .ai-num{flex:1;min-width:0;background:#0e141c;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:14px}
 .ai-edit-out{display:flex;flex-direction:column;gap:8px;font-size:13px;color:#b3c0d0}
+
+.ai-transcript{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13.5px;line-height:1.8;max-height:320px;overflow:auto}

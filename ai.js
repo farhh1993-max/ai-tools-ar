@@ -10,7 +10,8 @@
     { id: 'summarize', task: 'summarize', icon: '📄', name: 'تلخيص', desc: 'نص طويل → أهم النقاط', ph: 'الصق النص الطويل هنا…' },
     { id: 'code', task: 'code', icon: '💻', name: 'كتابة كود', desc: 'اطلب كود بأي لغة', ph: 'مثال: دالة بايثون ترتب قائمة أسماء عربية', code: true },
     { id: 'video', icon: '🎬', name: 'توليد فيديو', desc: 'وصف بالعربي → مقطع ٣ ثواني', ph: 'مثال: عصفور بيطير فوق النيل وقت الغروب', video: true },
-    { id: 'edit', icon: '✂️', name: 'قص وضغط فيديو', desc: 'من موبايلك، من غير ما يطلع منه', edit: true }
+    { id: 'edit', icon: '✂️', name: 'قص وضغط فيديو', desc: 'من موبايلك، من غير ما يطلع منه', edit: true },
+    { id: 'subs', icon: '💬', name: 'تفريغ وترجمة', desc: 'كلام الفيديو → نص وملف ترجمة', subs: true }
   ];
 
   function el(tag, cls, txt) {
@@ -83,6 +84,13 @@
       seg2.appendChild(s1); seg2.appendChild(s2);
       log.appendChild(seg2);
       log.appendChild(el('div', 'ai-warn', 'الفيديو الطويل بياخد من رصيد الجرافيك المجاني بتاع اليوم، وممكن الفيديو القصير يبطّل يشتغل بعدها.'));
+    }
+
+    if (t.subs) {
+      buildSubs(log);
+      document.body.appendChild(overlay);
+      document.body.style.overflow = 'hidden';
+      return;
     }
 
     if (t.edit) {
@@ -208,6 +216,63 @@
     }
     bComp.addEventListener('click', function () { run('compress'); });
     bTrim.addEventListener('click', function () { run('trim'); });
+  }
+
+  function buildSubs(log) {
+    var wrap = el('div', 'ai-edit');
+    wrap.appendChild(el('p', 'ai-hint', 'اختار فيديو فيه كلام. السيرفر بيطلع الصوت ويفرّغه لنص، وبيرجع لك النص وملف ترجمة .srt. الفيديو نفسه مش بيتخزن عندنا.'));
+    var pick = el('input', 'ai-file'); pick.type = 'file'; pick.accept = 'video/*,audio/*';
+    wrap.appendChild(pick);
+    var go = el('button', 'ai-send', 'فرّغ الكلام');
+    go.type = 'button'; go.disabled = true;
+    wrap.appendChild(go);
+    var out = el('div', 'ai-edit-out');
+    wrap.appendChild(out);
+    log.appendChild(wrap);
+    var file = null;
+    pick.addEventListener('change', function () {
+      file = pick.files && pick.files[0];
+      go.disabled = !file;
+      if (file) out.textContent = 'الملف: ' + file.name + ' — ' + (file.size / 1048576).toFixed(1) + ' ميجا';
+    });
+    go.addEventListener('click', function () {
+      if (!file) return;
+      go.disabled = true;
+      out.textContent = 'بيفرّغ… ممكن ياخد دقيقة على حسب طول الفيديو.';
+      fetch(API + '/api/subtitles', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { out.textContent = j.error; throw new Error('stop'); }
+          var tries = 0;
+          return new Promise(function (resolve, reject) {
+            var timer = setInterval(function () {
+              tries++;
+              fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+                if (st.state === 'done') { clearInterval(timer); resolve(st); }
+                else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل')); }
+                else if (tries > 80) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع.')); }
+                else { out.textContent = 'بيفرّغ… (' + Math.round(tries * 3) + 'ث)'; }
+              }).catch(function () {});
+            }, 3000);
+          });
+        }).then(function (st) {
+          out.innerHTML = '';
+          var txt = el('div', 'ai-transcript', (st.info && st.info.text) || '');
+          out.appendChild(txt);
+          var cp = el('button', 'ai-copy', 'نسخ النص');
+          cp.type = 'button';
+          cp.addEventListener('click', function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(txt.textContent);
+            cp.textContent = 'اتنسخ ✓';
+          });
+          out.appendChild(cp);
+          var dl = el('a', 'ai-dl', 'تحميل ملف الترجمة .srt');
+          dl.href = API + st.url; dl.setAttribute('download', 'adawat.srt'); dl.target = '_blank';
+          out.appendChild(dl);
+        }).catch(function (e) {
+          if (e && e.message !== 'stop') out.textContent = e.message || 'حصلت مشكلة.';
+        }).then(function () { go.disabled = false; });
+    });
   }
 
   function close() {

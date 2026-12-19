@@ -346,6 +346,54 @@ async function makeMedia(jobId, buf, opts) {
   }
 }
 
+/* ---------- تفريغ صوتي وترجمة (Groq Whisper) ---------- */
+async function makeSubtitles(jobId, buf) {
+  const job = jobs.get(jobId);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adawat-s-'));
+  const input = path.join(dir, 'in');
+  const audio = path.join(dir, 'a.mp3');
+  try {
+    fs.writeFileSync(input, buf);
+    job.state = 'working';
+    const r = ff(['-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '64k', audio]);
+    if (r.status !== 0 || !fs.existsSync(audio)) throw new Error('مش قادر أطلع الصوت من الفيديو ده.');
+    if (!GROQ_KEY) throw new Error('خدمة التفريغ مش مضبوطة على السيرفر.');
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(audio)], { type: 'audio/mpeg' }), 'audio.mp3');
+    form.append('model', process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo');
+    form.append('response_format', 'verbose_json');
+    const gr = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + GROQ_KEY }, body: form
+    });
+    const gj = await gr.json().catch(() => ({}));
+    if (!gr.ok) {
+      const m = (gj && gj.error && gj.error.message) || ('HTTP ' + gr.status);
+      throw new Error(/rate|quota/i.test(m) ? 'خدمة التفريغ مشغولة دلوقتي. جرّب بعد شوية.' : ('مشكلة عند مزوّد التفريغ: ' + String(m).slice(0, 100)));
+    }
+    const text = String(gj.text || '').trim();
+    if (!text) throw new Error('مفيش كلام مسموع في الفيديو ده.');
+    const segs = Array.isArray(gj.segments) ? gj.segments : [];
+    const srt = segs.length ? segs.map((s, i) =>
+      (i + 1) + '\n' + srtTime(s.start) + ' --> ' + srtTime(s.end) + '\n' + String(s.text || '').trim() + '\n'
+    ).join('\n') : '1\n00:00:00,000 --> 00:00:05,000\n' + text + '\n';
+    job.buf = Buffer.from(srt, 'utf8');
+    job.state = 'done';
+    job.ts = Date.now();
+    job.info = { text, srt: true, chars: text.length, segments: segs.length };
+  } catch (e) {
+    job.state = 'error'; job.error = (e && e.message) || 'حصلت مشكلة.'; job.ts = Date.now();
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
+function srtTime(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = Math.floor(s % 60), ms = Math.round((s - Math.floor(s)) * 1000);
+  const p = (n, w) => String(n).padStart(w, '0');
+  return p(h, 2) + ':' + p(m, 2) + ':' + p(ss, 2) + ',' + p(ms, 3);
+}
+
 /* ---------- static ---------- */
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
@@ -397,6 +445,16 @@ const server = http.createServer(async (req, res) => {
       const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
         '?width=768&height=768&nologo=true&seed=' + seed + '&model=flux';
       send(res, 200, { url });
+      return;
+    }
+
+    if (p === '/api/subtitles' && req.method === 'POST') {
+      let buf;
+      try { buf = await readRaw(req, 60 * 1024 * 1024); } catch (e) { send(res, 413, { error: 'الملف كبير أوي (الحد ٦٠ ميجا).' }); return; }
+      if (!buf || buf.length < 1000) { send(res, 400, { error: 'مفيش ملف.' }); return; }
+      const id = newJob();
+      makeSubtitles(id, buf);
+      send(res, 200, { id });
       return;
     }
 
@@ -454,12 +512,13 @@ const server = http.createServer(async (req, res) => {
       const id = u.searchParams.get('id') || '';
       const job = jobs.get(id);
       if (!job || job.state !== 'done' || !job.buf) { send(res, 404, { error: 'not found' }); return; }
+      const isSrt = job.info && job.info.srt;
       res.writeHead(200, {
-        'Content-Type': 'video/mp4',
+        'Content-Type': isSrt ? 'text/plain; charset=utf-8' : 'video/mp4',
         'Content-Length': job.buf.length,
         'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'public, max-age=3600',
-        'Content-Disposition': 'inline; filename="adawat-video.mp4"'
+        'Content-Disposition': isSrt ? 'attachment; filename="adawat.srt"' : 'inline; filename="adawat-video.mp4"'
       });
       res.end(job.buf);
       return;
