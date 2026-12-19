@@ -97,7 +97,7 @@ const SYS = {
   translate: 'أنت مترجم محترف. ترجم النص اللي هيجي لك ترجمة دقيقة وطبيعية، واكتب الترجمة بس من غير أي شرح أو تعليق.',
   summarize: 'أنت تلخّص النصوص. لخّص النص في نقاط قصيرة بالعربي، أهم ٥ نقاط على الأكثر، من غير مقدمات.',
   code: 'أنت مبرمج خبير. اكتب الكود المطلوب كامل وجاهز للتشغيل، واشرح باختصار بالعربي بعد الكود. حط الكود بين ```.',
-  image: 'You turn a user description (often Arabic) into ONE short English text-to-image prompt for an image model. Keep every concrete detail the user gave: subject, age, action, place, time of day, mood. Never change who or what is in the scene. Output the English prompt only, no quotes, no explanation, max 35 words.'
+  image: 'You turn a user description (often Arabic) into ONE short English text-to-image prompt. Rules: put the main subject first, keep only the details the user actually said, never add new objects, places or moods, never change who or what is in the scene, at most 15 words, no quotes, no explanation. Output the prompt only.'
 };
 
 /* ---------- المزوّد الأساسي: Groq (مجاني، من غير كارت) ---------- */
@@ -483,7 +483,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-4', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-5', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
