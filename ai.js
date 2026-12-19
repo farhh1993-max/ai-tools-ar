@@ -424,12 +424,33 @@
         var img = new Image();
         img.className = 'ai-img';
         img.alt = text;
-        img.onload = function () { log.scrollTop = log.scrollHeight; };
-        img.onerror = function () { holder.textContent = 'الصورة مجتش. جرّب تاني.'; };
-        img.src = j.url;
-        holder.appendChild(img);
         var dl = el('a', 'ai-dl', 'تحميل الصورة');
         dl.href = j.url; dl.target = '_blank'; dl.rel = 'noopener';
+        img.onload = function () { log.scrollTop = log.scrollHeight; };
+        img.onerror = function () {
+          holder.textContent = '';
+          holder.appendChild(el('div', 'ai-warn', 'خدمة الصور مزنوقة دلوقتي (بتسمح بصورة واحدة كل ٤٥ ثانية). استنى نص دقيقة وجرّب تاني.'));
+          var again = el('button', 'ai-dl', 'جرّب تاني');
+          again.type = 'button';
+          again.addEventListener('click', function () {
+            again.disabled = true;
+            again.textContent = 'بنجرّب…';
+            fetch(API + '/api/image', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ prompt: text })
+            }).then(function (r) { return r.json(); }).then(function (jj) {
+              if (!jj || !jj.url) return;
+              img.src = jj.url;
+              dl.href = jj.url;
+              holder.textContent = '';
+              holder.appendChild(img);
+              holder.appendChild(dl);
+            }).catch(function () {}).then(function () { again.disabled = false; again.textContent = 'جرّب تاني'; });
+          });
+          holder.appendChild(again);
+        };
+        img.src = j.url;
+        holder.appendChild(img);
         holder.appendChild(dl);
       }).catch(function () { holder.textContent = 'مشكلة في الاتصال.'; })
         .then(function () { state.busy = false; sendBtn.disabled = false; });
