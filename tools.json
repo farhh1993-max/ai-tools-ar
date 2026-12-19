@@ -1,0 +1,876 @@
+{
+ "version": 1,
+ "updated": "2026-12-19",
+ "categories": [
+  {
+   "id": "writing",
+   "name": "كتابة",
+   "icon": "✍️"
+  },
+  {
+   "id": "image",
+   "name": "صور",
+   "icon": "🎨"
+  },
+  {
+   "id": "video",
+   "name": "فيديو",
+   "icon": "🎬"
+  },
+  {
+   "id": "audio",
+   "name": "صوت وموسيقى",
+   "icon": "🎧"
+  },
+  {
+   "id": "code",
+   "name": "برمجة",
+   "icon": "💻"
+  },
+  {
+   "id": "work",
+   "name": "إنتاجية",
+   "icon": "⚡"
+  },
+  {
+   "id": "research",
+   "name": "بحث",
+   "icon": "🔎"
+  },
+  {
+   "id": "translate",
+   "name": "ترجمة",
+   "icon": "🌐"
+  }
+ ],
+ "tools": [
+  {
+   "category": "writing",
+   "name": "ChatGPT",
+   "url": "https://chatgpt.com",
+   "pricing": "freemium",
+   "desc": "مساعد محادثة يكتب ويعدل ويترجم ويلخص أي نص، مع إمكانية رفع ملفات وصور.",
+   "tags": "محادثة ذكاء اصطناعي شات",
+   "id": "t001"
+  },
+  {
+   "category": "writing",
+   "name": "Claude",
+   "url": "https://claude.ai",
+   "pricing": "freemium",
+   "desc": "مساعد كتابة طويل النَفَس، قوي في تحليل المستندات والتلخيص وإعادة الصياغة.",
+   "tags": "انثروبيك تحليل مستندات",
+   "id": "t002"
+  },
+  {
+   "category": "writing",
+   "name": "Gemini",
+   "url": "https://gemini.google.com",
+   "pricing": "freemium",
+   "desc": "مساعد جوجل: كتابة وتحليل صور ومستندات وبحث داخل المحادثة.",
+   "tags": "جوجل مساعد",
+   "id": "t003"
+  },
+  {
+   "category": "writing",
+   "name": "Microsoft Copilot",
+   "url": "https://copilot.com",
+   "pricing": "freemium",
+   "desc": "مساعد مايكروسوفت للكتابة والبحث وتوليد الصور، مدعوم بـ GPT.",
+   "tags": "مايكروسوفت بينج",
+   "id": "t004"
+  },
+  {
+   "category": "writing",
+   "name": "DeepSeek",
+   "url": "https://chat.deepseek.com",
+   "pricing": "free",
+   "desc": "نموذج محادثة مجاني وقوي في البرمجة والتحليل والرياضيات.",
+   "tags": "مجاني صيني",
+   "id": "t005"
+  },
+  {
+   "category": "writing",
+   "name": "Qwen Chat",
+   "url": "https://chat.qwen.ai",
+   "pricing": "free",
+   "desc": "مساعد محادثة وكتابة من علي بابا، مجاني ويفهم العربي كويس.",
+   "tags": "مجاني علي بابا",
+   "id": "t006"
+  },
+  {
+   "category": "writing",
+   "name": "Grok",
+   "url": "https://grok.com",
+   "pricing": "freemium",
+   "desc": "مساعد محادثة من xAI مع وصول مباشر لأخبار ومنشورات X.",
+   "tags": "تويتر x",
+   "id": "t007"
+  },
+  {
+   "category": "writing",
+   "name": "QuillBot",
+   "url": "https://quillbot.com",
+   "pricing": "freemium",
+   "desc": "إعادة صياغة وتلخيص وتدقيق للنصوص الإنجليزية بأسلوبك أو بأسلوب آخر.",
+   "tags": "اعادة صياغة paraphrase تدقيق",
+   "id": "t008"
+  },
+  {
+   "category": "writing",
+   "name": "Grammarly",
+   "url": "https://www.grammarly.com",
+   "pricing": "freemium",
+   "desc": "تصحيح لغوي وتحسين أسلوب الكتابة الإنجليزية أثناء الكتابة.",
+   "tags": "تدقيق انجليزي قواعد",
+   "id": "t009"
+  },
+  {
+   "category": "writing",
+   "name": "Rytr",
+   "url": "https://rytr.me",
+   "pricing": "freemium",
+   "desc": "كاتب محتوى سريع للإيميلات والبوستات ووصف المنتجات.",
+   "tags": "تسويق محتوى",
+   "id": "t010"
+  },
+  {
+   "category": "writing",
+   "name": "Copy.ai",
+   "url": "https://www.copy.ai",
+   "pricing": "freemium",
+   "desc": "توليد نصوص تسويقية وإيميلات وسكريبتات لفريق العمل.",
+   "tags": "تسويق كوبي رايتنج",
+   "id": "t011"
+  },
+  {
+   "category": "writing",
+   "name": "Jasper",
+   "url": "https://www.jasper.ai",
+   "pricing": "paid",
+   "desc": "منصة كتابة تسويقية للعلامات التجارية بلهجة موحدة للفريق.",
+   "tags": "تسويق براند",
+   "id": "t012"
+  },
+  {
+   "category": "writing",
+   "name": "Writesonic",
+   "url": "https://writesonic.com",
+   "pricing": "freemium",
+   "desc": "كتابة مقالات وإعلانات ووصف SEO مع تحسين لمحركات البحث.",
+   "tags": "مقالات seo",
+   "id": "t013"
+  },
+  {
+   "category": "writing",
+   "name": "Sudowrite",
+   "url": "https://www.sudowrite.com",
+   "pricing": "paid",
+   "desc": "كتابة قصص وروايات: وصف المشاهد والشخصيات وإعادة الصياغة الأدبية.",
+   "tags": "قصص رواية كتابة ابداعية",
+   "id": "t014"
+  },
+  {
+   "category": "writing",
+   "name": "DeepL Write",
+   "url": "https://www.deepl.com/write",
+   "pricing": "freemium",
+   "desc": "تحسين صياغة النصوص الإنجليزية والألمانية: بدائل واقتراحات أسلوب.",
+   "tags": "تحسين صياغة اسلوب",
+   "id": "t015"
+  },
+  {
+   "category": "writing",
+   "name": "Sider",
+   "url": "https://sider.ai",
+   "pricing": "freemium",
+   "desc": "مساعد يقرأ ويلخص ويترجم أي صفحة أو PDF جانب المتصفح.",
+   "tags": "ملخص pdf متصفح",
+   "id": "t016"
+  },
+  {
+   "category": "image",
+   "name": "Midjourney",
+   "url": "https://www.midjourney.com",
+   "pricing": "paid",
+   "desc": "توليد صور فنية عالية الجودة من وصف نصي، من أقوى نماذج الصور.",
+   "tags": "توليد صور فني",
+   "id": "t017"
+  },
+  {
+   "category": "image",
+   "name": "Adobe Firefly",
+   "url": "https://firefly.adobe.com",
+   "pricing": "freemium",
+   "desc": "توليد صور وتعديلها من أدوبي، آمن للاستخدام التجاري.",
+   "tags": "ادوبي توليد",
+   "id": "t018"
+  },
+  {
+   "category": "image",
+   "name": "Leonardo AI",
+   "url": "https://leonardo.ai",
+   "pricing": "freemium",
+   "desc": "توليد صور مع تحكم دقيق ونماذج وأساليب متعددة.",
+   "tags": "توليد صور نماذج",
+   "id": "t019"
+  },
+  {
+   "category": "image",
+   "name": "Ideogram",
+   "url": "https://ideogram.ai",
+   "pricing": "freemium",
+   "desc": "توليد صور بكتابة نص واضح جوه الصورة، ممتاز للبوسترات والشعارات.",
+   "tags": "نص داخل الصورة بوستر",
+   "id": "t020"
+  },
+  {
+   "category": "image",
+   "name": "Stability AI",
+   "url": "https://stability.ai",
+   "pricing": "freemium",
+   "desc": "نماذج Stable Diffusion لتوليد الصور، تقدر تشغلها محلياً على جهازك.",
+   "tags": "stable diffusion مفتوح المصدر",
+   "id": "t021"
+  },
+  {
+   "category": "image",
+   "name": "Black Forest Labs",
+   "url": "https://bfl.ai",
+   "pricing": "freemium",
+   "desc": "نموذج FLUX لتوليد الصور بجودة عالية وواقعية.",
+   "tags": "flux توليد",
+   "id": "t022"
+  },
+  {
+   "category": "image",
+   "name": "Canva Magic Studio",
+   "url": "https://www.canva.com/magic-studio/",
+   "pricing": "freemium",
+   "desc": "تصميم بوسترات وسوشيال ميديا مع أدوات ذكاء اصطناعي جوه كانفا.",
+   "tags": "تصميم كانفا سوشيال",
+   "id": "t023"
+  },
+  {
+   "category": "image",
+   "name": "Krea",
+   "url": "https://www.krea.ai",
+   "pricing": "freemium",
+   "desc": "توليد صور وتحسينها في الوقت الحقيقي مع رسم تفاعلي.",
+   "tags": "توليد فوري",
+   "id": "t024"
+  },
+  {
+   "category": "image",
+   "name": "Recraft",
+   "url": "https://www.recraft.ai",
+   "pricing": "freemium",
+   "desc": "صور وشعارات ورسوم فيكتور بأسلوب موحد وقابل للتعديل.",
+   "tags": "فيكتور شعار svg",
+   "id": "t025"
+  },
+  {
+   "category": "image",
+   "name": "Canva Background Remover",
+   "url": "https://www.canva.com/features/background-remover/",
+   "pricing": "free",
+   "desc": "إزالة خلفية الصور أونلاين مجاناً من كانفا، بدون برامج.",
+   "tags": "ازالة خلفية قص مجاني",
+   "id": "t026"
+  },
+  {
+   "category": "image",
+   "name": "Photoroom",
+   "url": "https://www.photoroom.com",
+   "pricing": "freemium",
+   "desc": "خلفيات منتجات جاهزة للمتاجر وتعديل صور سريع من الموبايل.",
+   "tags": "منتجات متجر خلفيات",
+   "id": "t027"
+  },
+  {
+   "category": "image",
+   "name": "Playground",
+   "url": "https://playgroundai.com",
+   "pricing": "freemium",
+   "desc": "توليد وتعديل صور مع أدوات تصميم وقوالب جاهزة.",
+   "tags": "توليد تعديل",
+   "id": "t028"
+  },
+  {
+   "category": "image",
+   "name": "Freepik AI",
+   "url": "https://www.freepik.com/ai",
+   "pricing": "freemium",
+   "desc": "توليد صور وفيديو مع مكتبة ضخمة من الأصول الجاهزة.",
+   "tags": "فريبيك صور فيديو",
+   "id": "t029"
+  },
+  {
+   "category": "image",
+   "name": "Upscayl",
+   "url": "https://upscayl.org",
+   "pricing": "free",
+   "desc": "تكبير الصور بدون فقدان الجودة، مجاني ومفتوح المصدر ويعمل بدون إنترنت.",
+   "tags": "تكبير جودة مفتوح المصدر",
+   "id": "t030"
+  },
+  {
+   "category": "image",
+   "name": "Clipdrop",
+   "url": "https://clipdrop.co",
+   "pricing": "freemium",
+   "desc": "أدوات صور سريعة: إزالة خلفية وأشياء، تكبير، وتنظيف الصور.",
+   "tags": "ازالة اشياء تكبير",
+   "id": "t031"
+  },
+  {
+   "category": "video",
+   "name": "Runway",
+   "url": "https://runway.com",
+   "pricing": "freemium",
+   "desc": "توليد فيديو من نص أو صورة مع أدوات مونتاج ذكية.",
+   "tags": "توليد فيديو",
+   "id": "t032"
+  },
+  {
+   "category": "video",
+   "name": "Pika",
+   "url": "https://pika.art",
+   "pricing": "freemium",
+   "desc": "فيديوهات قصيرة من صورة أو وصف، بتأثيرات حركية لطيفة.",
+   "tags": "فيديو قصير",
+   "id": "t033"
+  },
+  {
+   "category": "video",
+   "name": "Luma Dream Machine",
+   "url": "https://lumalabs.ai/dream-machine",
+   "pricing": "freemium",
+   "desc": "فيديو سينمائي من نص أو صورة بحركة كاميرا واقعية.",
+   "tags": "سينمائي حركة",
+   "id": "t034"
+  },
+  {
+   "category": "video",
+   "name": "Kling AI",
+   "url": "https://kling.ai",
+   "pricing": "freemium",
+   "desc": "توليد فيديو واقعي من نص أو صورة بجودة عالية.",
+   "tags": "واقعي توليد",
+   "id": "t035"
+  },
+  {
+   "category": "video",
+   "name": "Sora",
+   "url": "https://sora.com",
+   "pricing": "freemium",
+   "desc": "توليد فيديو من OpenAI من وصف نصي.",
+   "tags": "openai فيديو",
+   "id": "t036"
+  },
+  {
+   "category": "video",
+   "name": "HeyGen",
+   "url": "https://www.heygen.com",
+   "pricing": "freemium",
+   "desc": "فيديو أفاتار يتكلم بأي لغة مع مزامنة حركة الشفايف.",
+   "tags": "افاتار ترجمة فيديو",
+   "id": "t037"
+  },
+  {
+   "category": "video",
+   "name": "Synthesia",
+   "url": "https://www.synthesia.io",
+   "pricing": "paid",
+   "desc": "فيديوهات تدريبية وشرح بأفاتار وصوت احترافي.",
+   "tags": "تدريب شرح",
+   "id": "t038"
+  },
+  {
+   "category": "video",
+   "name": "CapCut",
+   "url": "https://www.capcut.com",
+   "pricing": "freemium",
+   "desc": "مونتاج فيديو للموبايل والكمبيوتر مع أدوات ذكاء اصطناعي وترجمة.",
+   "tags": "مونتاج موبايل",
+   "id": "t039"
+  },
+  {
+   "category": "video",
+   "name": "Descript",
+   "url": "https://www.descript.com",
+   "pricing": "freemium",
+   "desc": "مونتاج بالكتابة: امسح الكلام يتشال من الفيديو، وتفريغ تلقائي.",
+   "tags": "مونتاج تفريغ بودكاست",
+   "id": "t040"
+  },
+  {
+   "category": "video",
+   "name": "VEED",
+   "url": "https://www.veed.io",
+   "pricing": "freemium",
+   "desc": "تحرير فيديو أونلاين مع ترجمة تلقائية وتحسين صوت.",
+   "tags": "ترجمة فيديو اونلاين",
+   "id": "t041"
+  },
+  {
+   "category": "video",
+   "name": "InVideo AI",
+   "url": "https://invideo.io",
+   "pricing": "freemium",
+   "desc": "تحويل نص لمقطع فيديو كامل بمشاهد وتعليق صوتي.",
+   "tags": "نص الى فيديو",
+   "id": "t042"
+  },
+  {
+   "category": "video",
+   "name": "OpusClip",
+   "url": "https://www.opus.pro",
+   "pricing": "freemium",
+   "desc": "تقطيع فيديو طويل لمقاطع قصيرة جاهزة للسوشيال مع ترجمة.",
+   "tags": "ريلز شورتس تقطيع",
+   "id": "t043"
+  },
+  {
+   "category": "video",
+   "name": "Hedra",
+   "url": "https://www.hedra.com",
+   "pricing": "freemium",
+   "desc": "صور تتكلم بصوتك وحركة وجه طبيعية.",
+   "tags": "صورة تتكلم",
+   "id": "t044"
+  },
+  {
+   "category": "audio",
+   "name": "ElevenLabs",
+   "url": "https://elevenlabs.io",
+   "pricing": "freemium",
+   "desc": "أصوات بشرية واقعية بالعربي ولغات كتير، مع دبلجة فيديوهات.",
+   "tags": "صوت تعليق دبلجة tts",
+   "id": "t045"
+  },
+  {
+   "category": "audio",
+   "name": "Suno",
+   "url": "https://suno.com",
+   "pricing": "freemium",
+   "desc": "توليد أغاني كاملة بكلمات وغناء من وصف بسيط.",
+   "tags": "اغاني موسيقى غناء",
+   "id": "t046"
+  },
+  {
+   "category": "audio",
+   "name": "Udio",
+   "url": "https://www.udio.com",
+   "pricing": "freemium",
+   "desc": "توليد موسيقى وأغاني بجودة عالية مع تحكم في الأسلوب.",
+   "tags": "موسيقى توليد",
+   "id": "t047"
+  },
+  {
+   "category": "audio",
+   "name": "Murf AI",
+   "url": "https://murf.ai",
+   "pricing": "freemium",
+   "desc": "تعليق صوتي احترافي للفيديوهات والعروض بلهجات متعددة.",
+   "tags": "تعليق صوتي voice over",
+   "id": "t048"
+  },
+  {
+   "category": "audio",
+   "name": "Fish Audio",
+   "url": "https://fish.audio",
+   "pricing": "freemium",
+   "desc": "تحويل نص لصوت طبيعي بأصوات متعددة، ومنها أصوات عربية.",
+   "tags": "tts استنساخ صوت",
+   "id": "t049"
+  },
+  {
+   "category": "audio",
+   "name": "Speechify",
+   "url": "https://speechify.com",
+   "pricing": "freemium",
+   "desc": "يقرأ لك أي نص أو PDF أو صفحة بصوت طبيعي.",
+   "tags": "قراءة pdf استماع",
+   "id": "t050"
+  },
+  {
+   "category": "audio",
+   "name": "Adobe Podcast",
+   "url": "https://podcast.adobe.com",
+   "pricing": "free",
+   "desc": "تنقية الصوت من الضوضاء والصدى وتخليه يبان مسجل في استوديو، مجاناً.",
+   "tags": "تنقية صوت ضوضاء بودكاست",
+   "id": "t051"
+  },
+  {
+   "category": "audio",
+   "name": "Moises",
+   "url": "https://moises.ai",
+   "pricing": "freemium",
+   "desc": "فصل الغناء عن الموسيقى وتغيير المقام والإيقاع.",
+   "tags": "فصل مسارات موسيقى",
+   "id": "t052"
+  },
+  {
+   "category": "audio",
+   "name": "LALAL.AI",
+   "url": "https://www.lalal.ai",
+   "pricing": "freemium",
+   "desc": "عزل المسارات الصوتية بجودة عالية: غناء، درامز، بيس.",
+   "tags": "عزل صوت stems",
+   "id": "t053"
+  },
+  {
+   "category": "code",
+   "name": "GitHub Copilot",
+   "url": "https://github.com/features/copilot",
+   "pricing": "freemium",
+   "desc": "إكمال كود ومساعد برمجة جوه المحرر، من GitHub وOpenAI.",
+   "tags": "اكمال كود محرر",
+   "id": "t054"
+  },
+  {
+   "category": "code",
+   "name": "Cursor",
+   "url": "https://cursor.com",
+   "pricing": "freemium",
+   "desc": "محرر كود مبني على الذكاء الاصطناعي يعدل مشروعك بمحادثة.",
+   "tags": "محرر كود ide",
+   "id": "t055"
+  },
+  {
+   "category": "code",
+   "name": "Cline",
+   "url": "https://cline.bot",
+   "pricing": "free",
+   "desc": "وكيل برمجة مفتوح المصدر جوه VS Code يقرأ مشروعك ويعدله.",
+   "tags": "مفتوح المصدر vs code وكيل",
+   "id": "t056"
+  },
+  {
+   "category": "code",
+   "name": "Replit",
+   "url": "https://replit.com",
+   "pricing": "freemium",
+   "desc": "بيئة برمجة أونلاين مع مساعد يبني ويشغل تطبيقات من وصف.",
+   "tags": "اونلاين استضافة",
+   "id": "t057"
+  },
+  {
+   "category": "code",
+   "name": "v0",
+   "url": "https://v0.app",
+   "pricing": "freemium",
+   "desc": "توليد واجهات ويب كاملة من وصف نصي أو صورة.",
+   "tags": "واجهات ui react",
+   "id": "t058"
+  },
+  {
+   "category": "code",
+   "name": "Bolt.new",
+   "url": "https://bolt.new",
+   "pricing": "freemium",
+   "desc": "ابنِ تطبيق ويب كامل من وصف جوه المتصفح.",
+   "tags": "تطبيق ويب متصفح",
+   "id": "t059"
+  },
+  {
+   "category": "code",
+   "name": "Lovable",
+   "url": "https://lovable.dev",
+   "pricing": "freemium",
+   "desc": "تطبيقات ويب كاملة من محادثة، مع ربط قواعد بيانات ونشر.",
+   "tags": "تطبيقات نشر",
+   "id": "t060"
+  },
+  {
+   "category": "code",
+   "name": "Claude Code",
+   "url": "https://www.claude.com/product/claude-code",
+   "pricing": "paid",
+   "desc": "وكيل برمجة في التيرمنال يقرأ المشروع ويعدل ويشغل الاختبارات.",
+   "tags": "تيرمنال وكيل cli",
+   "id": "t061"
+  },
+  {
+   "category": "code",
+   "name": "Aider",
+   "url": "https://aider.chat",
+   "pricing": "free",
+   "desc": "مساعد برمجة في التيرمنال مفتوح المصدر يعدل ملفات مشروعك.",
+   "tags": "مفتوح المصدر cli",
+   "id": "t062"
+  },
+  {
+   "category": "code",
+   "name": "Sourcegraph Cody",
+   "url": "https://sourcegraph.com/cody",
+   "pricing": "freemium",
+   "desc": "بحث وفهم للمشاريع الكبيرة: يسأل عن الكود ويشرحه.",
+   "tags": "بحث كود مشاريع",
+   "id": "t063"
+  },
+  {
+   "category": "code",
+   "name": "Continue",
+   "url": "https://www.continue.dev",
+   "pricing": "free",
+   "desc": "إضافة مساعد برمجة مفتوحة المصدر تشتغل مع أي محرر وأي نموذج.",
+   "tags": "مفتوح المصدر اضافات",
+   "id": "t064"
+  },
+  {
+   "category": "code",
+   "name": "Devin",
+   "url": "https://app.devin.ai",
+   "pricing": "paid",
+   "desc": "مهندس برمجيات آلي يشتغل على المهام لوحده ويرجع ببول ريكوست.",
+   "tags": "وكيل مهندس",
+   "id": "t065"
+  },
+  {
+   "category": "code",
+   "name": "Google AI Studio",
+   "url": "https://aistudio.google.com",
+   "pricing": "free",
+   "desc": "تجربة نماذج جوجل وبناء برومبتات والحصول على مفتاح API مجاناً.",
+   "tags": "api جوجل تجربة",
+   "id": "t066"
+  },
+  {
+   "category": "work",
+   "name": "Notion AI",
+   "url": "https://www.notion.com/product/ai",
+   "pricing": "paid",
+   "desc": "مساعد كتابة وتلخيص وبحث داخل صفحات نوتيون.",
+   "tags": "نوتيون ملاحظات تنظيم",
+   "id": "t067"
+  },
+  {
+   "category": "work",
+   "name": "Gamma",
+   "url": "https://gamma.app",
+   "pricing": "freemium",
+   "desc": "عروض تقديمية ومستندات ومواقع من فكرة واحدة.",
+   "tags": "عروض تقديمية presentation",
+   "id": "t068"
+  },
+  {
+   "category": "work",
+   "name": "Otter.ai",
+   "url": "https://otter.ai",
+   "pricing": "freemium",
+   "desc": "تفريغ الاجتماعات وملاحظات تلقائية مع ملخص ومهام.",
+   "tags": "اجتماعات تفريغ",
+   "id": "t069"
+  },
+  {
+   "category": "work",
+   "name": "Fireflies.ai",
+   "url": "https://fireflies.ai",
+   "pricing": "freemium",
+   "desc": "تسجيل وتفريغ اجتماعات زوم وميت مع ملخصات ومهام.",
+   "tags": "اجتماعات زوم ملخص",
+   "id": "t070"
+  },
+  {
+   "category": "work",
+   "name": "ClickUp AI",
+   "url": "https://clickup.com/ai",
+   "pricing": "paid",
+   "desc": "مساعد داخل إدارة المهام يكتب ويقسم المهام ويلخص التقدم.",
+   "tags": "مهام مشاريع",
+   "id": "t071"
+  },
+  {
+   "category": "work",
+   "name": "Zapier",
+   "url": "https://zapier.com",
+   "pricing": "freemium",
+   "desc": "ربط التطبيقات وأتمتة المهام المتكررة بدون كود.",
+   "tags": "اتمتة ربط تطبيقات",
+   "id": "t072"
+  },
+  {
+   "category": "work",
+   "name": "Make",
+   "url": "https://www.make.com",
+   "pricing": "freemium",
+   "desc": "أتمتة سير عمل بصري بين مئات التطبيقات.",
+   "tags": "اتمتة سير عمل",
+   "id": "t073"
+  },
+  {
+   "category": "work",
+   "name": "Taskade",
+   "url": "https://www.taskade.com",
+   "pricing": "freemium",
+   "desc": "مهام ومشاريع وملاحظات مع مساعد ذكي للفريق.",
+   "tags": "مهام فريق",
+   "id": "t074"
+  },
+  {
+   "category": "work",
+   "name": "Beautiful.ai",
+   "url": "https://www.beautiful.ai",
+   "pricing": "paid",
+   "desc": "عروض تقديمية تتنسق لوحدها كل ما تضيف محتوى.",
+   "tags": "عروض تقديمية تصميم",
+   "id": "t075"
+  },
+  {
+   "category": "work",
+   "name": "SlidesAI",
+   "url": "https://www.slidesai.io",
+   "pricing": "freemium",
+   "desc": "تحويل نص لعرض جوجل سلايدز جاهز في ثواني.",
+   "tags": "جوجل سلايدز",
+   "id": "t076"
+  },
+  {
+   "category": "work",
+   "name": "Napkin AI",
+   "url": "https://www.napkin.ai",
+   "pricing": "freemium",
+   "desc": "تحويل النص لرسوم توضيحية ومخططات تنفع للعروض.",
+   "tags": "رسوم مخططات انفوجرافيك",
+   "id": "t077"
+  },
+  {
+   "category": "research",
+   "name": "Perplexity",
+   "url": "https://www.perplexity.ai",
+   "pricing": "freemium",
+   "desc": "بحث بإجابات مباشرة ومصادر وروابط لكل معلومة.",
+   "tags": "بحث مصادر",
+   "id": "t078"
+  },
+  {
+   "category": "research",
+   "name": "NotebookLM",
+   "url": "https://notebook.google.com",
+   "pricing": "free",
+   "desc": "حوّل مستنداتك لملخصات وأسئلة وبودكاست صوتي.",
+   "tags": "ملفات ملخص بودكاست",
+   "id": "t079"
+  },
+  {
+   "category": "research",
+   "name": "Elicit",
+   "url": "https://elicit.com",
+   "pricing": "freemium",
+   "desc": "بحث أكاديمي يلاقي الأوراق ويستخرج النتائج في جدول.",
+   "tags": "اكاديمي اوراق",
+   "id": "t080"
+  },
+  {
+   "category": "research",
+   "name": "Consensus",
+   "url": "https://consensus.app",
+   "pricing": "freemium",
+   "desc": "إجابات مبنية على أبحاث علمية محكّمة مع نسبة الاتفاق.",
+   "tags": "ابحاث علمية",
+   "id": "t081"
+  },
+  {
+   "category": "research",
+   "name": "Semantic Scholar",
+   "url": "https://www.semanticscholar.org",
+   "pricing": "free",
+   "desc": "محرك بحث أكاديمي مجاني بملايين الأوراق والاقتباسات.",
+   "tags": "اكاديمي مجاني",
+   "id": "t082"
+  },
+  {
+   "category": "research",
+   "name": "SciSpace",
+   "url": "https://scispace.com",
+   "pricing": "freemium",
+   "desc": "اقرأ الأوراق العلمية مع شرح للمصطلحات وأسئلة على الورقة.",
+   "tags": "اوراق شرح pdf",
+   "id": "t083"
+  },
+  {
+   "category": "research",
+   "name": "You.com",
+   "url": "https://you.com",
+   "pricing": "freemium",
+   "desc": "محرك بحث ذكي بوكلاء بحث وتلخيص للنتائج.",
+   "tags": "محرك بحث",
+   "id": "t084"
+  },
+  {
+   "category": "research",
+   "name": "Connected Papers",
+   "url": "https://www.connectedpapers.com",
+   "pricing": "freemium",
+   "desc": "خريطة بصرية للأوراق المرتبطة ببحث معين.",
+   "tags": "خريطة اوراق",
+   "id": "t085"
+  },
+  {
+   "category": "research",
+   "name": "Scite",
+   "url": "https://scite.ai",
+   "pricing": "paid",
+   "desc": "يوضح هل البحث مدعوم ولا معارض باقتباسات من أبحاث تانية.",
+   "tags": "اقتباسات تحقق",
+   "id": "t086"
+  },
+  {
+   "category": "translate",
+   "name": "DeepL",
+   "url": "https://www.deepl.com/translator",
+   "pricing": "freemium",
+   "desc": "ترجمة دقيقة للنصوص والمستندات بأسلوب طبيعي.",
+   "tags": "ترجمة مستندات",
+   "id": "t087"
+  },
+  {
+   "category": "translate",
+   "name": "Google Translate",
+   "url": "https://translate.google.com",
+   "pricing": "free",
+   "desc": "ترجمة فورية لأكتر من 100 لغة بالكاميرا والصوت والكتابة.",
+   "tags": "ترجمة كاميرا صوت",
+   "id": "t088"
+  },
+  {
+   "category": "translate",
+   "name": "Microsoft Translator",
+   "url": "https://www.microsoft.com/en-us/translator/",
+   "pricing": "free",
+   "desc": "ترجمة محادثات ونصوص من مايكروسوفت مع ترجمة جماعية.",
+   "tags": "ترجمة محادثة",
+   "id": "t089"
+  },
+  {
+   "category": "translate",
+   "name": "Reverso Context",
+   "url": "https://context.reverso.net",
+   "pricing": "freemium",
+   "desc": "ترجمة الكلمة في سياقها مع أمثلة من نصوص حقيقية.",
+   "tags": "سياق امثلة",
+   "id": "t090"
+  },
+  {
+   "category": "translate",
+   "name": "Linguee",
+   "url": "https://www.linguee.com",
+   "pricing": "free",
+   "desc": "قاموس يوضح معنى الكلمة في جمل حقيقية من مصادر موثوقة.",
+   "tags": "قاموس جمل",
+   "id": "t091"
+  },
+  {
+   "category": "translate",
+   "name": "OpenL Translate",
+   "url": "https://openl.io",
+   "pricing": "freemium",
+   "desc": "ترجمة بأكتر من 100 لغة مع تحسين الصياغة والقواعد.",
+   "tags": "ترجمة صياغة",
+   "id": "t092"
+  }
+ ]
+}

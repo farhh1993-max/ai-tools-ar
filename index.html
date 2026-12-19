@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أدوات الذكاء</title>
+<meta name="description" content="دليل عربي لأدوات الذكاء الاصطناعي: كتابة، صور، فيديو، صوت وموسيقى، برمجة، إنتاجية، بحث وترجمة.">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أدوات الذكاء">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">✦</div>
+    <div class="brand-txt">
+      <h1>أدوات الذكاء</h1>
+      <p class="sub"><span id="count">—</span> أداة في الدليل</p>
+    </div>
+    <button id="manageBtn" class="icon-btn" aria-label="إدارة الأدوات" title="إدارة">⚙</button>
+  </div>
+
+  <div class="search">
+    <span class="search-ico" aria-hidden="true">⌕</span>
+    <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="ابحث… صور، ترجمة، أغاني">
+    <button id="clearQ" class="clear" aria-label="مسح البحث" hidden>×</button>
+  </div>
+
+  <div class="chips" id="chips" role="tablist" aria-label="التصنيفات"></div>
+
+  <div class="filters">
+    <button id="freeBtn" class="toggle" aria-pressed="false">مجاني فقط</button>
+    <button id="favBtn" class="toggle" aria-pressed="false">★ المفضلة</button>
+  </div>
+</header>
+
+<main>
+  <div id="manageBar" class="manage-bar" hidden>
+    <span>وضع الإدارة: عدّل أو اخفي أي أداة</span>
+    <button id="exportBtn" class="mini">نسخ تعديلاتي</button>
+  </div>
+  <div id="list" class="grid"></div>
+  <div id="empty" class="empty" hidden>
+    <p>مفيش أداة بالاسم ده.</p>
+    <button id="emptyAdd" class="btn primary">أضفها بنفسك</button>
+  </div>
+</main>
+
+<button id="fab" class="fab" aria-label="إضافة أداة">+</button>
+
+<div id="scrim" class="scrim" hidden></div>
+<section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-head">
+    <h2 id="sheetTitle">أداة</h2>
+    <button id="closeSheet" class="icon-btn" aria-label="إغلاق">×</button>
+  </div>
+  <div id="sheetBody" class="sheet-body"></div>
+</section>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<div id="install" class="install" hidden>
+  <span>ثبّت التطبيق على الشاشة الرئيسية</span>
+  <button id="installBtn" class="mini">تثبيت</button>
+  <button id="installX" class="icon-btn" aria-label="إغلاق">×</button>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
