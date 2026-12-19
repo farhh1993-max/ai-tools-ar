@@ -68,7 +68,7 @@
       .replace(/ة/g, 'ه').replace(/ؤ/g, 'و')
       .replace(/\s+/g, ' ').trim();
   }
-  var PRICE_LABEL = { free: 'مجاني', freemium: 'مجاني جزئياً', paid: 'مدفوع' };
+  var PRICE_LABEL = { free: 'مجاني', freemium: 'مجاني جزئياً', paid: 'اشتراك مدفوع' };
   function catName(id) {
     var cats = state.catalog ? state.catalog.categories : [];
     for (var i = 0; i < cats.length; i++) if (cats[i].id === id) return cats[i].name;
@@ -159,7 +159,7 @@
       '<p class="card-desc">' + esc(t.desc) + '</p>' +
       '<div class="card-foot">' +
         '<span class="pill ' + esc(t.pricing) + '">' + esc(price) + '</span>' +
-        '<span class="cat-tag">' + esc(catName(t.category)) + (t.custom ? ' · مضافة' : '') + (hidden ? ' · مخفية' : '') + '</span>' +
+        '<span class="cat-tag">' + esc(catName(t.category)) + (t.pricing === 'paid' ? ' · بيفتح على موقعه' : '') + (t.custom ? ' · مضافة' : '') + (hidden ? ' · مخفية' : '') + '</span>' +
         '<a class="open-btn" href="' + esc(fixUrl(t.url)) + '" target="_blank" rel="noopener noreferrer" data-act="open">فتح ↗</a>' +
       '</div>';
     if (state.manage) {
@@ -210,6 +210,7 @@
         '<span class="pill ' + esc(t.pricing) + '">' + esc(price) + '</span>' +
         '<span class="cat-tag">' + esc(catName(t.category)) + '</span>' +
       '</div>' +
+      (t.pricing === 'paid' ? '<p class="paid-note">الأداة دي محتاجة اشتراك مدفوع عندهم، فهي بتفتح على موقعها ومش شغالة جوه التطبيق.</p>' : '') +
       (t.tags ? '<p class="cat-tag" style="margin-bottom:16px">' + esc(t.tags.split(' ').join(' · ')) + '</p>' : '') +
       '<div class="actions">' +
         '<a class="btn primary" href="' + esc(fixUrl(t.url)) + '" target="_blank" rel="noopener noreferrer">افتح الأداة ↗</a>' +
