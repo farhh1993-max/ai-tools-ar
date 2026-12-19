@@ -96,7 +96,8 @@ const SYS = {
   chat: 'أنت مساعد مصري ودود وبسيط. رد بالعربي الفصيح المبسط أو بالعامية المصرية حسب سؤال المستخدم، وردودك قصيرة ومفيدة.',
   translate: 'أنت مترجم محترف. ترجم النص اللي هيجي لك ترجمة دقيقة وطبيعية، واكتب الترجمة بس من غير أي شرح أو تعليق.',
   summarize: 'أنت تلخّص النصوص. لخّص النص في نقاط قصيرة بالعربي، أهم ٥ نقاط على الأكثر، من غير مقدمات.',
-  code: 'أنت مبرمج خبير. اكتب الكود المطلوب كامل وجاهز للتشغيل، واشرح باختصار بالعربي بعد الكود. حط الكود بين ```.'
+  code: 'أنت مبرمج خبير. اكتب الكود المطلوب كامل وجاهز للتشغيل، واشرح باختصار بالعربي بعد الكود. حط الكود بين ```.',
+  image: 'You turn a user description (often Arabic) into ONE short English text-to-image prompt for an image model. Keep every concrete detail the user gave: subject, age, action, place, time of day, mood. Never change who or what is in the scene. Output the English prompt only, no quotes, no explanation, max 35 words.'
 };
 
 /* ---------- المزوّد الأساسي: Groq (مجاني، من غير كارت) ---------- */
@@ -482,7 +483,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-3', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-4', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
@@ -507,10 +508,19 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
       const prompt = String(body.prompt || '').slice(0, 500).trim();
       if (!prompt) { send(res, 400, { error: 'اكتب وصف الصورة' }); return; }
+      // الوصف بالعربي: نترجمه لإنجليزي الأول، لأن موديل الصور مش بيفهم العربي
+      let english = prompt;
+      if (/[\u0600-\u06FF]/.test(prompt)) {
+        const tr = await llm('image', [{ role: 'user', text: prompt }]);
+        if (tr && tr.text) {
+          const cleaned = String(tr.text).replace(/\n+/g, ' ').replace(/^["'«»\s]+|[ "'«»\s]+$/g, '').trim();
+          if (cleaned.length > 3) english = cleaned.slice(0, 400);
+        }
+      }
       const seed = Math.floor(Math.random() * 1000000);
-      const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
+      const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(english) +
         '?width=768&height=768&nologo=true&seed=' + seed + '&model=flux';
-      send(res, 200, { url });
+      send(res, 200, { url, prompt, english });
       return;
     }
 
