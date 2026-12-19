@@ -190,9 +190,12 @@ async function planScenes(idea, n) {
       contents: [{ role: 'user', parts: [{ text: idea }] }],
       generationConfig: { temperature: 0.7, responseMimeType: 'application/json', maxOutputTokens: 900 }
     };
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 15000);
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY }, body: JSON.stringify(body), signal: ctrl.signal
     });
+    clearTimeout(t);
     const j = await r.json();
     const txt = j.candidates && j.candidates[0] && j.candidates[0].content.parts.map(p => p.text || '').join('');
     const arr = JSON.parse(txt);
@@ -252,7 +255,11 @@ async function makeLongVideo(jobId, idea, n) {
       const tr = await gemini('translate', [{ role: 'user', text: 'Translate to English, keep it short: ' + idea }]);
       if (tr && tr.text) english = tr.text.trim();
     }
-    const prompts = await planScenes(english, n);
+    const fallback = Array.from({ length: n }, (_, i) => english + ', shot ' + (i + 1) + ', cinematic');
+    const prompts = (await Promise.race([
+      planScenes(english, n),
+      new Promise(r => setTimeout(() => r(null), 22000))
+    ])) || fallback;
     job.scenes = prompts.map((p, i) => ({ n: i + 1, prompt: p, state: 'waiting' }));
     job.total = job.scenes.length;
     job.state = 'working';
