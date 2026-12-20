@@ -199,13 +199,51 @@ function newJob() {
   return id;
 }
 
-async function hfCall(path, body) {
+let HF_ANON = false;   // لو مفتاح HF اترفض أو رصيده خلص، بنكمّل كزائر (السبيس بيسمح بحد مجاني للزوار)
+
+async function hfCall(path, body, anon) {
+  const useAnon = anon === undefined ? HF_ANON : anon;
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (!useAnon && HF_TOKEN) headers.Authorization = 'Bearer ' + HF_TOKEN;
   const r = await fetch(`https://${HF_SPACE}.hf.space/gradio_api/call/${HF_FN}${path}`, {
     method: body ? 'POST' : 'GET',
-    headers: Object.assign({ Authorization: 'Bearer ' + HF_TOKEN }, body ? { 'Content-Type': 'application/json' } : {}),
+    headers,
     body: body ? JSON.stringify(body) : undefined
   });
   return r.text();
+}
+
+/* يشغّل الطلب كامل (إرسال + متابعة + تنزيل): الأول بالمفتاح، ولو فشل يعيده كزائر */
+async function hfGenerate(data) {
+  const modes = HF_ANON || !HF_TOKEN ? [true] : [false, true];
+  let last = 'timeout';
+  for (const anon of modes) {
+    let eid = '';
+    try {
+      const sub = await hfCall('', { data }, anon);
+      eid = (JSON.parse(sub) || {}).event_id || '';
+    } catch (e) { eid = ''; }
+    if (!eid) { last = 'refused'; continue; }
+    const deadline = Date.now() + 300000;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 5000));
+      const txt = await hfCall('/' + eid, undefined, anon);
+      if (/event: error/.test(txt)) { last = 'error'; break; }
+      const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
+      if (m) {
+        const fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, '');
+        const res = await fetch(fileUrl, anon ? {} : { headers: { Authorization: 'Bearer ' + HF_TOKEN } });
+        if (!res.ok) { last = 'download ' + res.status; break; }
+        if (anon) HF_ANON = true;
+        return Buffer.from(await res.arrayBuffer());
+      }
+    }
+  }
+  if (last === 'error') throw new Error('خلص رصيد الفيديو المجاني النهاردة. بيترجع تاني بعد يوم.');
+  if (last === 'refused') throw new Error('المزوّد رفض الطلب.');
+  if (last.indexOf('download') === 0) throw new Error('مش قادر أجيب الفيديو.');
+  throw new Error('التوليد خد وقت أطول من المتوقع. جرّب تاني.');
 }
 
 async function makeVideo(jobId, prompt) {
@@ -218,23 +256,8 @@ async function makeVideo(jobId, prompt) {
       const tr = await llm('translate', [{ role: 'user', text: 'Translate to English for a video model: ' + prompt }]);
       if (tr && tr.text) p = tr.text.replace(/^["']|["']$/g, '').trim();
     }
-    const data = [p, '16:9 (832x480)', 4, '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊', 3.5, 1, 1, 42, true];
-    const sub = await hfCall('', { data });
-    const eid = JSON.parse(sub).event_id;
-    if (!eid) throw new Error('المزوّد رفض الطلب.');
-    const deadline = Date.now() + 300000;
-    let fileUrl = null;
-    while (Date.now() < deadline) {
-      await new Promise(r => setTimeout(r, 6000));
-      const txt = await hfCall('/' + eid);
-      if (/event: error/.test(txt)) throw new Error('خلص رصيد الفيديو المجاني النهاردة. بيترجع تاني بعد يوم.');
-      const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
-      if (m) { fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, ''); break; }
-    }
-    if (!fileUrl) throw new Error('التوليد خد وقت أطول من المتوقع. جرّب تاني.');
-    const res = await fetch(fileUrl, { headers: { Authorization: 'Bearer ' + HF_TOKEN } });
-    if (!res.ok) throw new Error('مش قادر أجيب الفيديو (' + res.status + ').');
-    const buf = Buffer.from(await res.arrayBuffer());
+    const data = [p, '16:9 (832x480)', 4, NEG_PROMPT, 3.5, 1, 1, 42, true];
+    const buf = await hfGenerate(data);
     if (buf.length > 20 * 1024 * 1024) throw new Error('الفيديو كبير أوي.');
     job.buf = buf; job.state = 'done'; job.ts = Date.now();
   } catch (e) {
@@ -245,7 +268,8 @@ async function makeVideo(jobId, prompt) {
 
 /* ---------- مشاهد الفيديو الطويل ---------- */
 async function planScenes(idea, n) {
-  const fallback = () => Array.from({ length: n }, (_, i) => idea + ', shot ' + (i + 1) + ', cinematic');
+  const SHOTS = ['wide establishing shot', 'medium shot, the subject in motion', 'close-up detail', 'wide shot, golden hour light', 'medium shot, different angle', 'final wide shot at dusk'];
+  const fallback = () => Array.from({ length: n }, (_, i) => idea + ', ' + SHOTS[i % SHOTS.length] + ', cinematic');
   const instruction = 'You write prompts for a text-to-video model. Return ONLY a JSON array of ' + n + ' short English scene prompts that together tell the user idea as one continuous short film. Each prompt under 20 words, cinematic, no numbering, no text overlays.';
   const parse = (txt) => {
     try {
@@ -280,25 +304,11 @@ async function planScenes(idea, n) {
   return fallback();
 }
 
+const NEG_PROMPT = '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊';
+
 async function renderScene(prompt) {
-  const data = [prompt, '16:9 (832x480)', 4, '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊', 3.5, 1, 1, 42, true];
-  const sub = await hfCall('', { data });
-  const eid = JSON.parse(sub).event_id;
-  if (!eid) throw new Error('refused');
-  const deadline = Date.now() + 300000;
-  while (Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, 5000));
-    const txt = await hfCall('/' + eid);
-    if (/event: error/.test(txt)) throw new Error('quota');
-    const m = txt.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
-    if (m) {
-      const fileUrl = m[1].replace(/\\u0026/g, '&').replace(/\\/g, '');
-      const res = await fetch(fileUrl, { headers: { Authorization: 'Bearer ' + HF_TOKEN } });
-      if (!res.ok) throw new Error('download ' + res.status);
-      return Buffer.from(await res.arrayBuffer());
-    }
-  }
-  throw new Error('timeout');
+  const data = [prompt, '16:9 (832x480)', 4, NEG_PROMPT, 3.5, 1, 1, 42, true];
+  return hfGenerate(data);
 }
 
 function stitch(buffers) {
@@ -483,7 +493,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-5', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-6', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
