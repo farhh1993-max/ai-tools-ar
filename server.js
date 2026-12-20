@@ -493,7 +493,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-6', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-7', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
@@ -565,6 +565,31 @@ const server = http.createServer(async (req, res) => {
       const id = newJob();
       makeVideo(id, prompt);
       send(res, 200, { id, note: 'بيتولّد، ممكن ياخد دقيقة' });
+      return;
+    }
+
+    if (p === '/api/hfdiag') {
+      const data = ['a cat in cairo street', '16:9 (832x480)', 4, NEG_PROMPT, 3.5, 1, 1, 42, true];
+      const out = { anonFlag: HF_ANON };
+      for (const anon of [false, true]) {
+        const k = anon ? 'anon' : 'key';
+        try {
+          const sub = await hfCall('', { data }, anon);
+          out[k + '_submit'] = String(sub).slice(0, 160);
+          let eid = '';
+          try { eid = JSON.parse(sub).event_id || ''; } catch (e) {}
+          if (eid) {
+            let txt = '';
+            for (let i = 0; i < 5; i++) {
+              await new Promise(r => setTimeout(r, 3500));
+              txt = await hfCall('/' + eid, undefined, anon);
+              if (/event: (error|complete)/.test(txt)) break;
+            }
+            out[k + '_stream'] = String(txt).slice(0, 700);
+          }
+        } catch (e) { out[k + '_exc'] = String((e && e.message) || e).slice(0, 200); }
+      }
+      send(res, 200, out);
       return;
     }
 
