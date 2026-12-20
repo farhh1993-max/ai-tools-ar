@@ -493,7 +493,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { send(res, 204, ''); return; }
 
-  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-7', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
+  if (p === '/api/health') { send(res, 200, { ok: true, v: 'api-8', text: GROQ_KEY ? 'groq' : 'gemini', gemini: !!GEMINI_KEY, groq: !!GROQ_KEY, hf: !!HF_TOKEN, space: HF_SPACE, model: GEMINI_MODEL }); return; }
 
   if (p.startsWith('/api/')) {
     const gate = allow(ipOf(req));
@@ -568,28 +568,63 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (p === '/api/hfdiag') {
-      const data = ['a cat in cairo street', '16:9 (832x480)', 4, NEG_PROMPT, 3.5, 1, 1, 42, true];
-      const out = { anonFlag: HF_ANON };
-      for (const anon of [false, true]) {
-        const k = anon ? 'anon' : 'key';
-        try {
-          const sub = await hfCall('', { data }, anon);
-          out[k + '_submit'] = String(sub).slice(0, 160);
-          let eid = '';
-          try { eid = JSON.parse(sub).event_id || ''; } catch (e) {}
-          if (eid) {
-            let txt = '';
-            for (let i = 0; i < 5; i++) {
-              await new Promise(r => setTimeout(r, 3500));
-              txt = await hfCall('/' + eid, undefined, anon);
-              if (/event: (error|complete)/.test(txt)) break;
-            }
-            out[k + '_stream'] = String(txt).slice(0, 700);
-          }
-        } catch (e) { out[k + '_exc'] = String((e && e.message) || e).slice(0, 200); }
+    if (p === '/api/plan' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
+      const idea = String(body.idea || body.prompt || '').slice(0, 500).trim();
+      let n = parseInt(body.scenes, 10) || 6;
+      if (!idea) { send(res, 400, { error: 'اكتب فكرة الفيديو' }); return; }
+      if (n < 2) n = 2;
+      if (n > 10) n = 10;
+      let english = idea;
+      if (/[\u0600-\u06FF]/.test(idea) && (GROQ_KEY || GEMINI_KEY)) {
+        const tr = await llm('translate', [{ role: 'user', text: 'Translate to English, keep it short: ' + idea }]);
+        if (tr && tr.text) english = tr.text.replace(/^["']|["']$/g, '').trim();
       }
-      send(res, 200, out);
+      const planned = await Promise.race([
+        planScenes(english, n),
+        new Promise(r => setTimeout(() => r(null), 22000))
+      ]);
+      const prompts = (Array.isArray(planned) && planned.length ? planned : Array.from({ length: n }, (_, i) => english + ', shot ' + (i + 1) + ', cinematic')).slice(0, n);
+      send(res, 200, { prompts, english });
+      return;
+    }
+
+    if (p === '/api/stitch' && req.method === 'POST') {
+      let body;
+      try { body = await readBody(req); } catch (e) { send(res, 400, { error: 'طلب غير صالح' }); return; }
+      const allow = 'https://' + HF_SPACE + '.hf.space/';
+      const urls = (Array.isArray(body.urls) ? body.urls : [])
+        .map(u => String(u))
+        .filter(u => u.indexOf(allow) === 0)
+        .slice(0, 10);
+      if (urls.length < 2) { send(res, 400, { error: 'محتاج مشهدين على الأقل.' }); return; }
+      const id = newJob();
+      const job = jobs.get(id);
+      job.kind = 'long'; job.state = 'working'; job.total = urls.length; job.done = 0; job.ts = Date.now();
+      (async () => {
+        const bufs = [];
+        for (const u of urls) {
+          try {
+            const r = await fetch(u);
+            if (r.ok) {
+              const b = Buffer.from(await r.arrayBuffer());
+              if (b.length > 20 * 1024 * 1024) throw new Error('big');
+              bufs.push(b);
+            }
+          } catch (e) {}
+          job.done = bufs.length; job.ts = Date.now();
+        }
+        if (!bufs.length) { job.state = 'error'; job.error = 'مش قادر أجيب المشاهد من الخدمة.'; return; }
+        try {
+          job.buf = stitch(bufs);
+          job.state = 'done';
+        } catch (e) {
+          job.state = 'error'; job.error = 'مش قادر ألزق المشاهد.';
+        }
+        job.ts = Date.now();
+      })();
+      send(res, 200, { id, scenes: urls.length });
       return;
     }
 

@@ -83,7 +83,7 @@
       s2.addEventListener('click', function () { state.mode = 'long'; s2.classList.add('on'); s1.classList.remove('on'); });
       seg2.appendChild(s1); seg2.appendChild(s2);
       log.appendChild(seg2);
-      log.appendChild(el('div', 'ai-warn', 'الفيديو الطويل بياخد من رصيد الجرافيك المجاني بتاع اليوم، وممكن الفيديو القصير يبطّل يشتغل بعدها.'));
+      log.appendChild(el('div', 'ai-warn', 'الفيديو الطويل ٦ مشاهد وبياخد من رصيدك المجاني انت (مش رصيد مشترك). لو الرصيد خلص، بيترجع تاني بعد يوم.'));
     }
 
     if (t.subs) {
@@ -315,6 +315,67 @@
     return out;
   }
 
+  /* ---------- توليد الفيديو مباشرة من المتصفح (رصيد كل مستخدم لوحده) ---------- */
+  var HF = 'https://upsampler-wan-2-2-14b-text-to-video.hf.space';
+  var HF_FN = 'generate_video';
+  var HF_NEG = '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, 模糊';
+
+  function hfSubmit(prompt) {
+    return fetch(HF + '/gradio_api/call/' + HF_FN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: [prompt, '16:9 (832x480)', 4, HF_NEG, 3.5, 1, 1, 42, true] })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.event_id) throw new Error('الخدمة رفضت الطلب.');
+      return j.event_id;
+    });
+  }
+
+  function hfWait(eid) {
+    return fetch(HF + '/gradio_api/call/' + HF_FN + '/' + eid, { headers: { Accept: 'text/event-stream' } })
+      .then(function (r) {
+        if (!r.body || !r.body.getReader) throw new Error('مش قادر أتابع التوليد.');
+        var reader = r.body.getReader();
+        var dec = new TextDecoder();
+        var buf = '';
+        return new Promise(function (resolve, reject) {
+          function pump() {
+            reader.read().then(function (res) {
+              if (res.done) { reject(new Error('الخدمة قفلت الاتصال.')); return; }
+              buf += dec.decode(res.value, { stream: true });
+              if (/event:\s*error/.test(buf)) { reject(new Error('الرصيد المجاني للفيديو خلص. بيترجع تاني بعد يوم.')); return; }
+              var m = buf.match(/"url"\s*:\s*"([^"]+\.mp4)"/);
+              if (m) {
+                resolve(m[1].replace(/\\u0026/g, '&').replace(/\\/g, ''));
+                return;
+              }
+              pump();
+            }).catch(reject);
+          }
+          pump();
+        });
+      });
+  }
+
+  function hfVideo(prompt, onTick) {
+    var started = Date.now();
+    var timer = setInterval(function () { if (onTick) onTick(Math.round((Date.now() - started) / 1000)); }, 3000);
+    return hfSubmit(prompt)
+      .then(function (eid) { return hfWait(eid); })
+      .then(function (u) { clearInterval(timer); return u; }, function (e) { clearInterval(timer); throw e; });
+  }
+
+  function showVideo(holder, url, name) {
+    var v = document.createElement('video');
+    v.className = 'ai-video';
+    v.controls = true; v.playsInline = true; v.preload = 'metadata';
+    v.src = url;
+    holder.appendChild(v);
+    var dl = el('a', 'ai-dl', 'تحميل الفيديو');
+    dl.href = url; dl.setAttribute('download', name || 'adawat-video.mp4'); dl.target = '_blank';
+    holder.appendChild(dl);
+  }
+
   function send() {
     if (state.busy || !state.tool) return;
     var text = (input.value || '').trim();
@@ -331,45 +392,91 @@
       var lh = bubble('bot', 'بجهّز المشاهد…');
       var box = el('div', 'ai-scenes');
       lh.appendChild(box);
-      fetch(API + '/api/longvideo', {
+      var urls = [];
+      var missing = [];
+      var setHead = function (txt) { if (lh.firstChild && lh.firstChild.nodeType === 3) lh.firstChild.nodeValue = txt; };
+      fetch(API + '/api/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idea: text, scenes: 6 })
       }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.error) { lh.textContent = j.error; throw new Error('stop'); }
-        var tries = 0;
-        return new Promise(function (resolve, reject) {
-          var timer = setInterval(function () {
-            tries++;
-            fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
-              var lines = '';
-              (st.scenes || []).forEach(function (sc) {
-                var mark = sc.state === 'done' ? '✓' : (sc.state === 'failed' ? '✕' : (sc.state === 'working' ? '⏳' : '·'));
-                lines += '<div class="ai-scene ' + sc.state + '"><b>' + mark + ' المشهد ' + sc.n + '</b><span>' + (sc.prompt || '') + '</span></div>';
-              });
-              box.innerHTML = lines;
-              if (st.state === 'done') { clearInterval(timer); resolve(st); }
-              else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل التوليد')); }
-              else if (tries > 200) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع. جرّب تاني.')); }
-              else {
-                var head = st.state === 'planning' ? 'بجهّز المشاهد…' : ('المشهد ' + (st.current || 0) + ' من ' + (st.total || 6) + ' - بيتولّد');
-                if (lh.firstChild) lh.firstChild.nodeValue = head + ' (' + Math.round(tries * 5) + 'ث)';
-              }
-            }).catch(function () {});
-          }, 5000);
+        if (!j || !j.prompts || !j.prompts.length) throw new Error('مش قادر أجهّز المشاهد.');
+        var prompts = j.prompts;
+        box.innerHTML = prompts.map(function (p, i) {
+          return '<div class="ai-scene waiting" data-i="' + i + '"><b>· المشهد ' + (i + 1) + '</b><span>' + p + '</span></div>';
+        }).join('');
+        var chain = Promise.resolve();
+        prompts.forEach(function (p, i) {
+          chain = chain.then(function () {
+            var row = box.querySelector('[data-i="' + i + '"]');
+            var setRow = function (cls, mark) { if (row) { row.className = 'ai-scene ' + cls; row.querySelector('b').textContent = mark + ' المشهد ' + (i + 1); } };
+            setRow('working', '⏳');
+            setHead('بيتولّد: المشهد ' + (i + 1) + ' من ' + prompts.length);
+            return hfVideo(p, function (s) {
+              setHead('بيتولّد: المشهد ' + (i + 1) + ' من ' + prompts.length + ' (' + s + 'ث)');
+            }).then(function (u) {
+              urls.push(u);
+              setRow('done', '✓');
+            }, function () {
+              missing.push(i + 1);
+              setRow('failed', '✕');
+            });
+          });
+        });
+        return chain;
+      }).then(function () {
+        if (urls.length < 2) throw new Error('مشهد واحد بس اللي اتولّد.');
+        setHead('بلزق المشاهد في فيديو واحد…');
+        return fetch(API + '/api/stitch', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls: urls })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.id) throw new Error('مش قادر ألزق المشاهد.');
+          var tries = 0;
+          return new Promise(function (resolve, reject) {
+            var timer = setInterval(function () {
+              tries++;
+              fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+                if (st.state === 'done') { clearInterval(timer); resolve(st); }
+                else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل اللزق')); }
+                else if (tries > 40) { clearInterval(timer); reject(new Error('اللزق خد وقت أطول من المتوقع.')); }
+              }).catch(function () {});
+            }, 3000);
+          });
         });
       }).then(function (st) {
-        if (lh.firstChild) lh.firstChild.nodeValue = st.missing && st.missing.length
-          ? 'خلص، بس مشاهد ناقصة: ' + st.missing.join(', ')
-          : 'خلص الفيديو ✓';
-        var v = document.createElement('video');
-        v.className = 'ai-video'; v.controls = true; v.playsInline = true; v.preload = 'metadata';
-        v.src = API + st.url;
-        lh.appendChild(v);
-        var dl = el('a', 'ai-dl', 'تحميل الفيديو');
-        dl.href = API + st.url; dl.setAttribute('download', 'adawat-long.mp4'); dl.target = '_blank';
-        lh.appendChild(dl);
+        setHead(missing.length ? ('خلص، بس مشاهد ناقصة: ' + missing.join(', ')) : ('خلص الفيديو ✓ (' + urls.length + ' مشاهد)'));
+        showVideo(lh, API + st.url, 'adawat-long.mp4');
       }).catch(function (e) {
-        if (e && e.message !== 'stop') box.innerHTML = '<div class="ai-scene failed">' + (e.message || 'حصلت مشكلة') + '</div>';
+        setHead('بجرّب عن طريق السيرفر…');
+        return fetch(API + '/api/longvideo', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idea: text, scenes: 6 })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || j.error) throw new Error((j && j.error) || 'حصلت مشكلة.');
+          var tries = 0;
+          return new Promise(function (resolve, reject) {
+            var timer = setInterval(function () {
+              tries++;
+              fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+                (st.scenes || []).forEach(function (sc) {
+                  var row = box.querySelector('[data-i="' + (sc.n - 1) + '"]');
+                  if (!row) return;
+                  var mark = sc.state === 'done' ? '✓' : (sc.state === 'failed' ? '✕' : (sc.state === 'working' ? '⏳' : '·'));
+                  row.className = 'ai-scene ' + sc.state;
+                  row.querySelector('b').textContent = mark + ' المشهد ' + sc.n;
+                });
+                if (st.state === 'done') { clearInterval(timer); resolve(st); }
+                else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل التوليد')); }
+                else if (tries > 200) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع. جرّب تاني.')); }
+              }).catch(function () {});
+            }, 5000);
+          });
+        }).then(function (st) {
+          setHead('خلص الفيديو ✓');
+          showVideo(lh, API + st.url, 'adawat-long.mp4');
+        });
+      }).catch(function (e) {
+        setHead((e && e.message) || 'حصلت مشكلة.');
       }).then(function () { state.busy = false; sendBtn.disabled = false; });
       return;
     }
@@ -378,35 +485,32 @@
       state.busy = true;
       sendBtn.disabled = true;
       var vh = bubble('bot', 'بيتولّد… ممكن ياخد دقيقة');
-      fetch(API + '/api/video', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: text })
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.error) { vh.textContent = j.error; throw new Error('stop'); }
-        var tries = 0;
-        return new Promise(function (resolve, reject) {
-          var timer = setInterval(function () {
-            tries++;
-            fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
-              if (st.state === 'done') { clearInterval(timer); resolve(st.url); }
-              else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل التوليد')); }
-              else if (tries > 75) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع. جرّب تاني.')); }
-              else { vh.textContent = 'بيتولّد… استنى شوية (' + Math.round(tries * 4) + 'ث)'; }
-            }).catch(function () {});
-          }, 4000);
-        });
-      }).then(function (url) {
+      var setVh = function (txt) { if (vh.firstChild && vh.firstChild.nodeType === 3) vh.firstChild.nodeValue = txt; };
+      hfVideo(text, function (s) { setVh('بيتولّد… استنى شوية (' + s + 'ث)'); }).then(function (url) {
         vh.textContent = '';
-        var v = document.createElement('video');
-        v.className = 'ai-video';
-        v.controls = true; v.playsInline = true; v.preload = 'metadata';
-        v.src = API + url;
-        vh.appendChild(v);
-        var dl = el('a', 'ai-dl', 'تحميل الفيديو');
-        dl.href = API + url; dl.setAttribute('download', 'adawat-video.mp4'); dl.target = '_blank';
-        vh.appendChild(dl);
+        showVideo(vh, url, 'adawat-video.mp4');
+      }).catch(function () {
+        setVh('بنجرّب طريقة تانية…');
+        return fetch(API + '/api/video', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: text })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || j.error) throw new Error((j && j.error) || 'حصلت مشكلة.');
+          var tries = 0;
+          return new Promise(function (resolve, reject) {
+            var timer = setInterval(function () {
+              tries++;
+              fetch(API + '/api/video/status?id=' + encodeURIComponent(j.id)).then(function (r) { return r.json(); }).then(function (st) {
+                if (st.state === 'done') { clearInterval(timer); resolve(API + st.url); }
+                else if (st.state === 'error') { clearInterval(timer); reject(new Error(st.error || 'فشل التوليد')); }
+                else if (tries > 75) { clearInterval(timer); reject(new Error('خد وقت أطول من المتوقع. جرّب تاني.')); }
+                else setVh('بيتولّد… استنى شوية (' + Math.round(tries * 4) + 'ث)');
+              }).catch(function () {});
+            }, 4000);
+          });
+        }).then(function (url) { vh.textContent = ''; showVideo(vh, url, 'adawat-video.mp4'); });
       }).catch(function (e) {
-        if (e && e.message !== 'stop') vh.textContent = e.message || 'حصلت مشكلة.';
+        vh.textContent = (e && e.message) || 'حصلت مشكلة.';
       }).then(function () { state.busy = false; sendBtn.disabled = false; });
       return;
     }
