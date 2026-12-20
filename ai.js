@@ -79,9 +79,11 @@
       var seg2 = el('div', 'ai-seg');
       var s1 = el('button', 'ai-seg-btn on', 'قصير (~٤ ثواني)');
       var s2 = el('button', 'ai-seg-btn', 'طويل (٦ مشاهد)');
-      s1.addEventListener('click', function () { state.mode = 'short'; s1.classList.add('on'); s2.classList.remove('on'); });
-      s2.addEventListener('click', function () { state.mode = 'long'; s2.classList.add('on'); s1.classList.remove('on'); });
-      seg2.appendChild(s1); seg2.appendChild(s2);
+      var s3 = el('button', 'ai-seg-btn', 'طويل (٣ مشاهد)');
+      s1.addEventListener('click', function () { state.mode = 'short'; s1.classList.add('on'); s2.classList.remove('on'); s3.classList.remove('on'); });
+      s2.addEventListener('click', function () { state.mode = 'long'; state.scenes = 6; s2.classList.add('on'); s1.classList.remove('on'); s3.classList.remove('on'); });
+      s3.addEventListener('click', function () { state.mode = 'long'; state.scenes = 3; s3.classList.add('on'); s1.classList.remove('on'); s2.classList.remove('on'); });
+      seg2.appendChild(s1); seg2.appendChild(s2); seg2.appendChild(s3);
       log.appendChild(seg2);
       log.appendChild(el('div', 'ai-warn', 'الفيديو الطويل ٦ مشاهد وبياخد من رصيدك المجاني انت (مش رصيد مشترك). لو الرصيد خلص، بيترجع تاني بعد يوم.'));
     }
@@ -397,7 +399,7 @@
       var setHead = function (txt) { if (lh.firstChild && lh.firstChild.nodeType === 3) lh.firstChild.nodeValue = txt; };
       fetch(API + '/api/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idea: text, scenes: 6 })
+        body: JSON.stringify({ idea: text, scenes: state.scenes || 6 })
       }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.prompts || !j.prompts.length) throw new Error('مش قادر أجهّز المشاهد.');
         var prompts = j.prompts;
@@ -450,7 +452,7 @@
         setHead('بجرّب عن طريق السيرفر…');
         return fetch(API + '/api/longvideo', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idea: text, scenes: 6 })
+          body: JSON.stringify({ idea: text, scenes: state.scenes || 6 })
         }).then(function (r) { return r.json(); }).then(function (j) {
           if (!j || j.error) throw new Error((j && j.error) || 'حصلت مشكلة.');
           var tries = 0;
